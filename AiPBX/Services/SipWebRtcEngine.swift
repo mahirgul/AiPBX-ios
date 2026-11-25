@@ -73,7 +73,7 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
 
         let action = { [weak self] in
             guard let self = self else { return }
-            let turnUrl = sip.turn?.urls?.first ?? ""
+            let turnUrl = sip.turn?.urls?.joined(separator: " ") ?? ""
             let turnUser = sip.turn?.username ?? ""
             let turnPass = sip.turn?.credential ?? ""
 
