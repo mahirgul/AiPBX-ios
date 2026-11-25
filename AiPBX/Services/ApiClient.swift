@@ -56,56 +56,82 @@ public final class ApiClient {
     /// Executes an authenticated request and reactively refreshes the token once on HTTP 401.
     /// Strictly bound to the originating server address and session token to prevent cross-account/cross-server token leakage.
     private func performAuthenticated(_ request: URLRequest, baseUrl: String, token: String) async throws -> (Data, URLResponse) {
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 401 else {
-            return (data, response)
-        }
-
         let cleanBase = cleanUrl(baseUrl)
-        // 1. Verify that the session being refreshed is still the active session in SessionStore.
-        guard let saved = SessionStore.load(),
-              cleanUrl(saved.baseUrl) == cleanBase,
-              saved.token == token,
-              !saved.token.isEmpty else {
-            // The session has changed or been logged out; do not touch Keychain and do not send token elsewhere.
+        let started = SessionStore.load()
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 401,
+              let started, cleanUrl(started.baseUrl) == cleanBase, started.token == token, !token.isEmpty,
+              let saved = SessionStore.load(), cleanUrl(saved.baseUrl) == cleanBase,
+              saved.generation == started.generation else {
             return (data, response)
         }
 
-        let refreshKey = "\(cleanBase)|\(token)"
+        // Another request may have completed the refresh before this 401 arrived.
+        if saved.token != token {
+            if started.generation != nil, let retry = retryRequest(request, baseUrl: cleanBase, token: saved.token) {
+                return try await session.data(for: retry)
+            }
+            return (data, response)
+        }
+
+        let refreshKey = "\(cleanBase)|\(started.generation ?? "")|\(token)"
         let refreshTask = getOrCreateRefreshTask(for: refreshKey) {
             Task<LoginResponse, Error> { [weak self] in
                 defer {
                     self?.removeRefreshTask(for: refreshKey)
                 }
                 guard let self = self else { throw ApiError.custom("ApiClient deallocated") }
-                return try await self.refreshSession(baseUrl: cleanBase, token: token)
+                guard let current = SessionStore.load(), self.cleanUrl(current.baseUrl) == cleanBase,
+                      current.token == token, current.generation == started.generation else {
+                    throw ApiError.custom("Session changed")
+                }
+                let refreshed = try await self.refreshSession(baseUrl: cleanBase, token: token)
+                if let newToken = refreshed.token, !newToken.isEmpty,
+                   SessionStore.replaceToken(newToken, ifCurrent: started) {
+                    self.onTokenRefreshed?(cleanBase, token, refreshed)
+                }
+                return refreshed
             }
         }
 
+        let refreshedToken: String?
         do {
-            let refreshed = try await refreshTask.value
-            if let newToken = refreshed.token, !newToken.isEmpty {
-                let shouldNotify = updateSessionIfCurrent(cleanBase: cleanBase, originalToken: token, newToken: newToken)
-                if shouldNotify {
-                    onTokenRefreshed?(cleanBase, token, refreshed)
-                    // Retry request ONLY if target URL starts with the matching server baseUrl
-                    if let reqUrl = request.url?.absoluteString, reqUrl.hasPrefix(cleanBase) {
-                        var retry = request
-                        retry.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
-                        return try await session.data(for: retry)
-                    }
-                }
-            }
+            refreshedToken = try await refreshTask.value.token
         } catch ApiError.serverError(let code, _) where code == 401 || code == 403 {
-            let shouldNotify = clearSessionIfCurrent(cleanBase: cleanBase, originalToken: token)
+            refreshedToken = nil
+            let shouldNotify = SessionStore.clear(ifCurrent: started)
             if shouldNotify {
                 onSessionRejected?(cleanBase, token)
             }
         } catch {
-            // Keep original 401 response on transient network errors
+            refreshedToken = nil
         }
 
+        if let current = SessionStore.load(), cleanUrl(current.baseUrl) == cleanBase,
+           current.generation == started.generation,
+           (current.token == refreshedToken || (started.generation != nil && current.token != token)),
+           let retry = retryRequest(request, baseUrl: cleanBase, token: current.token) {
+            return try await session.data(for: retry)
+        }
         return (data, response)
+    }
+
+    private func retryRequest(_ request: URLRequest, baseUrl: String, token: String) -> URLRequest? {
+        guard !token.isEmpty,
+              let reqUrl = request.url,
+              let base = URL(string: baseUrl),
+              reqUrl.scheme?.lowercased() == base.scheme?.lowercased(),
+              reqUrl.host?.lowercased() == base.host?.lowercased(),
+              reqUrl.port == base.port else {
+            return nil
+        }
+        let basePath = base.path.hasSuffix("/") ? base.path : base.path + "/"
+        guard base.path.isEmpty || reqUrl.path.hasPrefix(basePath) || reqUrl.path == base.path else {
+            return nil
+        }
+        var retry = request
+        retry.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return retry
     }
 
     private func getOrCreateRefreshTask(
@@ -126,30 +152,6 @@ public final class ApiClient {
         refreshLock.lock()
         defer { refreshLock.unlock() }
         inFlightRefreshes.removeValue(forKey: key)
-    }
-
-    private func updateSessionIfCurrent(cleanBase: String, originalToken: String, newToken: String) -> Bool {
-        refreshLock.lock()
-        defer { refreshLock.unlock() }
-        if let current = SessionStore.load(),
-           cleanUrl(current.baseUrl) == cleanBase,
-           current.token == originalToken {
-            SessionStore.save(baseUrl: cleanBase, token: newToken, generation: current.generation)
-            return true
-        }
-        return false
-    }
-
-    private func clearSessionIfCurrent(cleanBase: String, originalToken: String) -> Bool {
-        refreshLock.lock()
-        defer { refreshLock.unlock() }
-        if let current = SessionStore.load(),
-           cleanUrl(current.baseUrl) == cleanBase,
-           current.token == originalToken {
-            SessionStore.clear()
-            return true
-        }
-        return false
     }
 
     // MARK: - Server Ping & Login

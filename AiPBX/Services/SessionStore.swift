@@ -9,6 +9,7 @@ import Security
 public enum SessionStore {
     private static let service = "com.mhrgl.AiPBX.session"
     private static let account = "mobile_session"
+    private static let lock = NSRecursiveLock()
 
     public struct Saved: Codable {
         public let baseUrl: String
@@ -22,8 +23,11 @@ public enum SessionStore {
         }
     }
 
-    public static func save(baseUrl: String, token: String, generation: String? = nil) {
-        guard let data = try? JSONEncoder().encode(Saved(baseUrl: baseUrl, token: token, generation: generation)) else { return }
+    @discardableResult
+    public static func save(baseUrl: String, token: String, generation: String? = UUID().uuidString) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? JSONEncoder().encode(Saved(baseUrl: baseUrl, token: token, generation: generation)) else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -45,9 +49,12 @@ public enum SessionStore {
         if status != errSecSuccess {
             AppLogManager.shared.warn("SessionStore", "Could not save the session (\(status))")
         }
+        return status == errSecSuccess
     }
 
     public static func load() -> Saved? {
+        lock.lock()
+        defer { lock.unlock() }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -62,11 +69,33 @@ public enum SessionStore {
     }
 
     public static func clear() {
+        lock.lock()
+        defer { lock.unlock() }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
         SecItemDelete(query as CFDictionary)
+    }
+
+    static func replaceToken(_ token: String, ifCurrent expected: Saved) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isCurrent(expected) else { return false }
+        return save(baseUrl: expected.baseUrl, token: token, generation: expected.generation)
+    }
+
+    static func clear(ifCurrent expected: Saved) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isCurrent(expected) else { return false }
+        clear()
+        return true
+    }
+
+    private static func isCurrent(_ expected: Saved) -> Bool {
+        guard let current = load() else { return false }
+        return current.baseUrl == expected.baseUrl && current.token == expected.token && current.generation == expected.generation
     }
 }
