@@ -30,6 +30,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     @Published public var isSpeakerOn: Bool = false
     @Published public var isMuted: Bool = false
     @Published public var isCallSheetPresented: Bool = false
+    @Published public var showMicrophonePermissionAlert: Bool = false
 
     // MARK: - Tab Data
     @Published public var callHistory: [CallRecord] = []
@@ -184,6 +185,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         if let sip = res.sip {
             let dName = res.user?.fullName ?? res.user?.username ?? sip.sipUsername
             SipWebRtcEngine.shared.register(sip: sip, displayName: dName)
+            AudioSessionManager.shared.requestMicrophonePermission { _ in }
         }
 
         // Connect Chat WebSocket
@@ -507,7 +509,9 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         applyPendingSipRegistration()
         self.activeCallerName = target
         self.activeCallerNumber = target
-        self.isCallSheetPresented = true
+        if AudioSessionManager.shared.isMicrophoneAuthorized {
+            self.isCallSheetPresented = true
+        }
         let videoCfg = withVideo ? (features?.video ?? VideoSettings(enabled: true, resolution: "1280x720", fps: 24)) : nil
         SipWebRtcEngine.shared.makeCall(target: target, video: videoCfg)
     }
@@ -583,6 +587,13 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
             self.activeCallerName = callerName
             self.activeCallerNumber = callerNumber
             self.isCallSheetPresented = true
+        }
+    }
+
+    nonisolated public func engineDidDenyMicrophonePermission() {
+        Task { @MainActor in
+            self.isCallSheetPresented = false
+            self.showMicrophonePermissionAlert = true
         }
     }
 

@@ -10,6 +10,7 @@
 "Add Members to Group" = "Mitglieder zur Gruppe hinzufügen";
 "Admin" = "Admin";
 "Agent" = "Agent";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "AiPBX benötigt Mikrofonzugriff für ein- und ausgehende Anrufe. Aktivieren Sie das Mikrofon in den iOS-Einstellungen.";
 "AiPBX session ended" = "AiPBX-Sitzung beendet";
 "All" = "Alle";
 "Always Forward" = "Immer weiterleiten";
@@ -106,6 +107,7 @@
 "Leave Group" = "Gruppe verlassen";
 "Make admin" = "Zum Admin machen";
 "Message" = "Nachricht";
+"Microphone Access Required" = "Mikrofonzugriff erforderlich";
 "Missed" = "Verpasst";
 "Mobile Sign-in" = "Mobile Anmeldung";
 "Mute" = "Stumm";
@@ -128,6 +130,7 @@
 "Offline" = "Offline";
 "On hold" = "Gehalten";
 "Online" = "Online";
+"Open Settings" = "Einstellungen öffnen";
 "Outgoing" = "Ausgehend";
 "PBX" = "TK-Anlage";
 "PBX Features" = "Funktionen der TK-Anlage";

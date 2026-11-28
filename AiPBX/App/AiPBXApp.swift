@@ -1,4 +1,20 @@
 import SwiftUI
+import UIKit
+
+private struct WebRtcHostContainerView: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.backgroundColor = .clear
+        SipWebRtcEngine.shared.attachHostContainer(view)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        SipWebRtcEngine.shared.attachHostContainer(uiView)
+    }
+}
 
 @main
 struct AiPBXApp: App {
@@ -9,42 +25,59 @@ struct AiPBXApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if appState.isLoggedIn {
-                    MainTabView()
-                } else {
-                    LoginView()
+            ZStack {
+                WebRtcHostContainerView()
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
+                Group {
+                    if appState.isLoggedIn {
+                        MainTabView()
+                    } else {
+                        LoginView()
+                    }
+                }
+                // A new language rebuilds every screen with the new texts.
+                .id(language.code)
+                .environment(\.locale, Locale(identifier: language.code))
+                .environmentObject(appState)
+                .preferredColorScheme(.none) // Supports both Dark and Light mode automatically
+                .onChange(of: language.code) { _ in
+                    // The Reply action's titles follow the app language.
+                    ChatNotifications.shared.registerCategory()
+                }
+                .onOpenURL { url in
+                    appState.handleDeepLinkUrl(url)
+                }
+                .alert(item: $appState.pendingLinkLogin) { pending in
+                    Alert(
+                        title: Text(L("Mobile Sign-in")),
+                        message: Text(L("Sign in to the \"%@\" PBX?\n\nOnly confirm if you opened this link from an e-mail sent by your organization or from the QR code on your own screen.", pending.host)
+                                      + (appState.isLoggedIn ? "\n\n" + L("The open session is closed if this sign-in succeeds.") : "")),
+                        primaryButton: .default(Text(L("Sign In"))) { appState.confirmPendingLinkLogin() },
+                        secondaryButton: .cancel(Text(L("Cancel")))
+                    )
+                }
+                .fullScreenCover(isPresented: Binding(
+                    get: { !disclaimerAccepted },
+                    set: { if !$0 { disclaimerAccepted = true } }
+                )) {
+                    FirstLaunchDisclaimerView(
+                        isTurkish: language.code.lowercased().hasPrefix("tr"),
+                        onAccept: { disclaimerAccepted = true }
+                    )
                 }
             }
-            // A new language rebuilds every screen with the new texts.
-            .id(language.code)
-            .environment(\.locale, Locale(identifier: language.code))
-            .environmentObject(appState)
-            .preferredColorScheme(.none) // Supports both Dark and Light mode automatically
-            .onChange(of: language.code) { _ in
-                // The Reply action's titles follow the app language.
-                ChatNotifications.shared.registerCategory()
-            }
-            .onOpenURL { url in
-                appState.handleDeepLinkUrl(url)
-            }
-            .alert(item: $appState.pendingLinkLogin) { pending in
-                Alert(
-                    title: Text(L("Mobile Sign-in")),
-                    message: Text(L("Sign in to the \"%@\" PBX?\n\nOnly confirm if you opened this link from an e-mail sent by your organization or from the QR code on your own screen.", pending.host)
-                                  + (appState.isLoggedIn ? "\n\n" + L("The open session is closed if this sign-in succeeds.") : "")),
-                    primaryButton: .default(Text(L("Sign In"))) { appState.confirmPendingLinkLogin() },
-                    secondaryButton: .cancel(Text(L("Cancel")))
-                )
-            }
-            .fullScreenCover(isPresented: Binding(
-                get: { !disclaimerAccepted },
-                set: { if !$0 { disclaimerAccepted = true } }
-            )) {
-                FirstLaunchDisclaimerView(
-                    isTurkish: language.code.lowercased().hasPrefix("tr"),
-                    onAccept: { disclaimerAccepted = true }
-                )
+            .alert(L("Microphone Access Required"), isPresented: $appState.showMicrophonePermissionAlert) {
+                Button(L("Open Settings")) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: {
+                Text(L("AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings."))
             }
         }
     }

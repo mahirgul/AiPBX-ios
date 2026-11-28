@@ -10,6 +10,7 @@
 "Add Members to Group" = "Gruba Üye Ekle";
 "Admin" = "Yönetici";
 "Agent" = "Temsilci";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "AiPBX arama yapmak ve yanıtlamak için mikrofon erişimine ihtiyaç duyar. iOS Ayarlar'dan Mikrofon iznini etkinleştirin.";
 "AiPBX session ended" = "AiPBX oturumu sona erdi";
 "All" = "Tümü";
 "Always Forward" = "Her Zaman Yönlendir";
@@ -106,6 +107,7 @@
 "Leave Group" = "Gruptan Ayrıl";
 "Make admin" = "Yönetici Yap";
 "Message" = "Mesaj";
+"Microphone Access Required" = "Mikrofon Erişimi Gerekli";
 "Missed" = "Cevapsız";
 "Mobile Sign-in" = "Mobil Giriş";
 "Mute" = "Sessiz";
@@ -128,6 +130,7 @@
 "Offline" = "Çevrimdışı";
 "On hold" = "Beklemede";
 "Online" = "Çevrimiçi";
+"Open Settings" = "Ayarları Aç";
 "Outgoing" = "Giden";
 "PBX" = "Santral";
 "PBX Features" = "Santral Özellikleri";

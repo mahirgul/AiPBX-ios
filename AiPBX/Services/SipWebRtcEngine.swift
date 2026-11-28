@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 import Combine
 
@@ -6,10 +7,52 @@ public protocol SipWebRtcEngineDelegate: AnyObject {
     func engineDidUpdateConnectionStatus(_ status: ConnectionStatus)
     func engineDidUpdateCallStatus(_ status: CallStatus)
     func engineDidReceiveIncomingCall(callerName: String, callerNumber: String)
+    func engineDidDenyMicrophonePermission()
+}
+
+public extension SipWebRtcEngineDelegate {
+    func engineDidDenyMicrophonePermission() {}
+}
+
+private final class EngineSchemeHandler: NSObject, WKURLSchemeHandler {
+    private static let allowedResources: [String: (name: String, ext: String, mime: String)] = [
+        "phone_engine.html": ("phone_engine", "html", "text/html; charset=utf-8"),
+        "jssip.min.js": ("jssip.min", "js", "application/javascript; charset=utf-8"),
+    ]
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url,
+              url.host?.lowercased() == "local" else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        let cleanName = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let spec = Self.allowedResources[cleanName],
+              let fileUrl = Bundle.main.url(forResource: spec.name, withExtension: spec.ext),
+              let data = try? Data(contentsOf: fileUrl) else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        let headers = [
+            "Content-Type": spec.mime,
+            "Content-Length": "\(data.count)",
+            "Cache-Control": "no-store",
+        ]
+        if let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) {
+            urlSchemeTask.didReceive(response)
+        }
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
 }
 
 public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     public static let shared = SipWebRtcEngine()
+    private static let engineScheme = "aipbx-engine"
 
     @Published public private(set) var connectionStatus: ConnectionStatus = .disconnected
     @Published public private(set) var callStatus: CallStatus = .idle
@@ -25,9 +68,14 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
     public weak var delegate: SipWebRtcEngineDelegate?
 
     public private(set) var webView: WKWebView?
+    private let schemeHandler = EngineSchemeHandler()
+    private weak var hostContainer: UIView?
+    private weak var videoContainer: UIView?
     private var pendingRegistration: (() -> Void)?
     private var lastSipCredentials: SipCredentials?
     private var lastDisplayName: String?
+    private var pendingOutgoingJs: String?
+    private var pendingOutgoingFallback: DispatchWorkItem?
 
     private override init() {
         super.init()
@@ -40,21 +88,36 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
             let config = WKWebViewConfiguration()
             config.allowsInlineMediaPlayback = true
             config.mediaTypesRequiringUserActionForPlayback = []
+            config.setURLSchemeHandler(self.schemeHandler, forURLScheme: Self.engineScheme)
 
             let contentController = WKUserContentController()
             contentController.add(self, name: "iosBridge")
             config.userContentController = contentController
 
-            let wv = WKWebView(frame: .zero, configuration: config)
+            let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: config)
+            wv.isOpaque = false
+            wv.backgroundColor = .clear
+            wv.scrollView.isScrollEnabled = false
             wv.uiDelegate = self
             wv.navigationDelegate = self
             self.webView = wv
 
+            CallKitManager.shared.onAudioSessionActivated = { [weak self] in
+                self?.flushPendingOutgoingCall()
+            }
+
+            self.ensureWebViewAttached()
             self.loadHtml()
         }
     }
 
     private func loadHtml() {
+        if let schemeUrl = URL(string: "\(Self.engineScheme)://local/phone_engine.html") {
+            webView?.load(URLRequest(url: schemeUrl))
+            AppLogManager.shared.info("SipEngine", "Loading phone_engine.html via \(Self.engineScheme)://local/...")
+            return
+        }
+
         guard let htmlUrl = Bundle.main.url(forResource: "phone_engine", withExtension: "html") else {
             AppLogManager.shared.error("SipEngine", "phone_engine.html not found in bundle")
             return
@@ -65,7 +128,102 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
         AppLogManager.shared.info("SipEngine", "Loading phone_engine.html...")
     }
 
+    // MARK: - Window Attachment & Video Container
+
+    public func attachHostContainer(_ container: UIView) {
+        let apply = { [weak self, weak container] in
+            guard let self = self, let container = container else { return }
+            self.hostContainer = container
+            guard self.videoContainer == nil, let wv = self.webView else { return }
+            self.mountWebViewAsHiddenHost(wv, in: container)
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    public func attachVideoContainer(_ container: UIView) {
+        let apply = { [weak self, weak container] in
+            guard let self = self, let container = container, let wv = self.webView else { return }
+            self.videoContainer = container
+            if wv.superview !== container {
+                wv.removeFromSuperview()
+                wv.translatesAutoresizingMaskIntoConstraints = false
+                wv.alpha = 1.0
+                wv.isUserInteractionEnabled = false
+                wv.isAccessibilityElement = false
+                container.addSubview(wv)
+                NSLayoutConstraint.activate([
+                    wv.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                    wv.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                    wv.topAnchor.constraint(equalTo: container.topAnchor),
+                    wv.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+                ])
+            }
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    public func detachVideoContainer(_ container: UIView) {
+        let apply = { [weak self, weak container] in
+            guard let self = self, let container = container, self.videoContainer === container else { return }
+            self.videoContainer = nil
+            self.ensureWebViewAttached()
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    private func mountWebViewAsHiddenHost(_ wv: WKWebView, in container: UIView) {
+        if wv.superview !== container || wv.alpha != 0.01 {
+            if wv.superview !== container {
+                wv.removeFromSuperview()
+                container.insertSubview(wv, at: 0)
+            }
+            wv.translatesAutoresizingMaskIntoConstraints = true
+            wv.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+            wv.alpha = 0.01
+            wv.isUserInteractionEnabled = false
+            wv.isAccessibilityElement = false
+        }
+    }
+
+    private func activeKeyWindow() -> UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        return activeScene?.windows.first { $0.isKeyWindow } ?? activeScene?.windows.first
+    }
+
+    private func ensureWebViewAttached() {
+        let apply = { [weak self] in
+            guard let self = self, let wv = self.webView else { return }
+            if let vc = self.videoContainer {
+                if wv.superview !== vc {
+                    self.attachVideoContainer(vc)
+                }
+                return
+            }
+            if let host = self.hostContainer, host.window != nil {
+                self.mountWebViewAsHiddenHost(wv, in: host)
+                return
+            }
+            if wv.window == nil, let keyWin = self.activeKeyWindow() {
+                self.mountWebViewAsHiddenHost(wv, in: keyWin)
+            }
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
     // MARK: - Public Controls
+
+    private func turnUrlsJsArg(_ urls: [String]?) -> String {
+        let clean = (urls ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !clean.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: clean, options: []),
+              let json = String(data: data, encoding: .utf8) else {
+            return "[]"
+        }
+        return json
+    }
 
     public func register(sip: SipCredentials, displayName: String) {
         self.lastSipCredentials = sip
@@ -73,7 +231,7 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
 
         let action = { [weak self] in
             guard let self = self else { return }
-            let turnUrl = sip.turn?.urls?.joined(separator: " ") ?? ""
+            let turnUrlsArg = self.turnUrlsJsArg(sip.turn?.urls)
             let turnUser = sip.turn?.username ?? ""
             let turnPass = sip.turn?.credential ?? ""
 
@@ -84,11 +242,12 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
                 '\(self.escapeForJs(sip.sipPassword))',
                 '\(self.escapeForJs(sip.domain))',
                 '\(self.escapeForJs(displayName))',
-                '\(self.escapeForJs(turnUrl))',
+                \(turnUrlsArg),
                 '\(self.escapeForJs(turnUser))',
                 '\(self.escapeForJs(turnPass))'
             );
             """
+            self.ensureWebViewAttached()
             self.evaluateJs(js)
             AppLogManager.shared.info("SipEngine", "Register called for user: \(sip.sipUsername)")
         }
@@ -109,46 +268,95 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
         return "{w:\(w),h:\(h),fps:\(fps)}"
     }
 
+    private func cancelPendingOutgoingCall() {
+        pendingOutgoingFallback?.cancel()
+        pendingOutgoingFallback = nil
+        pendingOutgoingJs = nil
+    }
+
+    private func flushPendingOutgoingCall() {
+        pendingOutgoingFallback?.cancel()
+        pendingOutgoingFallback = nil
+        guard let js = pendingOutgoingJs else { return }
+        pendingOutgoingJs = nil
+        ensureWebViewAttached()
+        AppLogManager.shared.info("SipEngine", "Executing WebRTC makeCall after audio session readiness")
+        evaluateJs(js)
+    }
+
     public func makeCall(target: String, video: VideoSettings? = nil) {
         guard let sip = lastSipCredentials else {
             AppLogManager.shared.warn("SipEngine", "Cannot make call: no active SIP credentials")
             return
         }
 
-        AudioSessionManager.shared.configureAudioSessionForCall()
-        let callUUID = UUID()
-        CallKitManager.shared.startOutgoingCall(uuid: callUUID, handle: target) { [weak self] in
-            self?.terminateCall()
-        }
+        AudioSessionManager.shared.requestMicrophonePermission { [weak self] granted in
+            guard let self = self else { return }
+            guard granted else {
+                AppLogManager.shared.warn("SipEngine", "Outgoing call aborted: microphone permission denied")
+                self.cancelPendingOutgoingCall()
+                self.callStatus = .idle
+                self.delegate?.engineDidDenyMicrophonePermission()
+                self.delegate?.engineDidUpdateCallStatus(.idle)
+                return
+            }
 
-        let turnUrl = sip.turn?.urls?.first ?? ""
-        let turnUser = sip.turn?.username ?? ""
-        let turnPass = sip.turn?.credential ?? ""
-        let vArg = videoJsArg(video)
+            self.ensureWebViewAttached()
+            AudioSessionManager.shared.configureAudioSessionForCall()
 
-        let js = "makeCall('\(escapeForJs(target))', '\(escapeForJs(sip.domain))', '\(escapeForJs(turnUrl))', '\(escapeForJs(turnUser))', '\(escapeForJs(turnPass))', \(vArg));"
-        evaluateJs(js)
+            let turnUrlsArg = self.turnUrlsJsArg(sip.turn?.urls)
+            let turnUser = sip.turn?.username ?? ""
+            let turnPass = sip.turn?.credential ?? ""
+            let vArg = self.videoJsArg(video)
+            let js = "makeCall('\(self.escapeForJs(target))', '\(self.escapeForJs(sip.domain))', \(turnUrlsArg), '\(self.escapeForJs(turnUser))', '\(self.escapeForJs(turnPass))', \(vArg));"
 
-        DispatchQueue.main.async {
+            self.cancelPendingOutgoingCall()
+            self.pendingOutgoingJs = js
+
+            let fallback = DispatchWorkItem { [weak self] in
+                self?.flushPendingOutgoingCall()
+            }
+            self.pendingOutgoingFallback = fallback
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: fallback)
+
             self.activeCallerName = target
             self.activeCallerNumber = target
             self.isCameraEnabled = true
             self.callStatus = .connecting
             self.delegate?.engineDidUpdateCallStatus(.connecting)
+
+            let callUUID = UUID()
+            CallKitManager.shared.startOutgoingCall(uuid: callUUID, handle: target) { [weak self] in
+                self?.cancelPendingOutgoingCall()
+                self?.terminateCall()
+            }
+            AppLogManager.shared.info("SipEngine", "Calling target: \(target)")
         }
-        AppLogManager.shared.info("SipEngine", "Calling target: \(target)")
     }
 
     public func answerCall(video: VideoSettings? = nil) {
-        AudioSessionManager.shared.configureAudioSessionForCall()
-        let vArg = videoJsArg(video)
-        evaluateJs("answerCall(\(vArg));")
-        DispatchQueue.main.async {
+        AudioSessionManager.shared.requestMicrophonePermission { [weak self] granted in
+            guard let self = self else { return }
+            guard granted else {
+                AppLogManager.shared.warn("SipEngine", "Cannot answer call: microphone permission denied")
+                self.evaluateJs("rejectCall();")
+                CallKitManager.shared.endCall()
+                AudioSessionManager.shared.endAudioSession()
+                self.callStatus = .idle
+                self.delegate?.engineDidDenyMicrophonePermission()
+                self.delegate?.engineDidUpdateCallStatus(.idle)
+                return
+            }
+
+            self.ensureWebViewAttached()
+            AudioSessionManager.shared.configureAudioSessionForCall()
+            let vArg = self.videoJsArg(video)
+            self.evaluateJs("answerCall(\(vArg));")
             self.isCameraEnabled = true
             self.callStatus = .active
             self.delegate?.engineDidUpdateCallStatus(.active)
+            AppLogManager.shared.info("SipEngine", "Answering incoming call")
         }
-        AppLogManager.shared.info("SipEngine", "Answering incoming call")
     }
 
     public func transferCall(target: String) {
@@ -170,6 +378,7 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
     }
 
     public func terminateCall() {
+        cancelPendingOutgoingCall()
         evaluateJs("hangupCall();")
         CallKitManager.shared.endCall()
         AudioSessionManager.shared.endAudioSession()
@@ -307,6 +516,7 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
 
         case "onCallEnded":
             let cause = body["cause"] as? String ?? "Ended"
+            cancelPendingOutgoingCall()
             CallKitManager.shared.reportCallEndedExternally()
             AudioSessionManager.shared.endAudioSession()
             DispatchQueue.main.async {
@@ -394,8 +604,9 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
                         type: WKMediaCaptureType,
                         decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let proto = origin.protocol.lowercased()
-        if origin.host.isEmpty || proto == "file" || proto == "about" {
-            AppLogManager.shared.info("SipEngine", "Granting media capture permission for bundled WebRTC engine")
+        let host = origin.host.lowercased()
+        if (proto == Self.engineScheme && host == "local") || origin.host.isEmpty || proto == "file" || proto == "about" {
+            AppLogManager.shared.info("SipEngine", "Granting media capture permission for bundled WebRTC engine (\(proto)://\(host))")
             decisionHandler(.grant)
         } else {
             AppLogManager.shared.warn("SipEngine", "Denied media capture permission for external origin: \(origin.host)")

@@ -5,20 +5,17 @@ private struct WebRtcVideoContainerView: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         container.backgroundColor = .black
-        if let wv = SipWebRtcEngine.shared.webView {
-            wv.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(wv)
-            NSLayoutConstraint.activate([
-                wv.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                wv.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                wv.topAnchor.constraint(equalTo: container.topAnchor),
-                wv.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-            ])
-        }
+        SipWebRtcEngine.shared.attachVideoContainer(container)
         return container
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {
+        SipWebRtcEngine.shared.attachVideoContainer(uiView)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: ()) {
+        SipWebRtcEngine.shared.detachVideoContainer(uiView)
+    }
 }
 
 public struct ActiveCallView: View {

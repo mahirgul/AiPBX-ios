@@ -33,6 +33,7 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     public var onSetMute: ((Bool) -> Void)?
     public var onSetHold: ((Bool) -> Void)?
     public var onPlayDTMF: ((String) -> Void)?
+    public var onAudioSessionActivated: (() -> Void)?
 
     private override init() {
         let configuration = CXProviderConfiguration()
@@ -251,6 +252,9 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     public func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
         AppLogManager.shared.info("CallKit", "Audio session activated by CallKit")
         AudioSessionManager.shared.callKitDidActivate()
+        DispatchQueue.main.async { [weak self] in
+            self?.onAudioSessionActivated?()
+        }
     }
 
     public func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {

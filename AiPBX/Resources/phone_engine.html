@@ -41,11 +41,74 @@
         var ua = null;
         var currentSession = null;
         var globalIceServers = [];
+        var outgoingCallToken = 0;
 
         function log(msg) {
             if (window.AndroidBridge && window.AndroidBridge.log) {
                 window.AndroidBridge.log(msg);
             }
+        }
+
+        function normalizeTurnUrls(turnUrl) {
+            var list = Array.isArray(turnUrl)
+                ? turnUrl
+                : (typeof turnUrl === 'string' ? turnUrl.split(/[\s,]+/) : []);
+            var seen = {};
+            var out = [];
+            for (var i = 0; i < list.length; i++) {
+                var u = String(list[i] || '').trim();
+                if (u && !seen[u]) {
+                    seen[u] = true;
+                    out.push(u);
+                }
+            }
+            return out;
+        }
+
+        function stopStreamTracks(stream) {
+            if (!stream || typeof stream.getTracks !== 'function') return;
+            stream.getTracks().forEach(function(t) {
+                try { t.stop(); } catch (e) {}
+            });
+        }
+
+        function acquireMediaStream(constraints, timeoutMs) {
+            var waitMs = timeoutMs || 10000;
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+                var msg = "navigator.mediaDevices.getUserMedia unavailable (isSecureContext=" + window.isSecureContext + ", href=" + location.href + ")";
+                log(msg);
+                return Promise.reject(new Error(msg));
+            }
+            log("Acquiring local media stream (audio=" + !!(constraints && constraints.audio) + ", video=" + !!(constraints && constraints.video) + ")");
+            return new Promise(function(resolve, reject) {
+                var settled = false;
+                var timer = setTimeout(function() {
+                    if (settled) return;
+                    settled = true;
+                    var err = new Error("getUserMedia timed out after " + waitMs + " ms");
+                    err.name = "TimeoutError";
+                    log(err.message);
+                    reject(err);
+                }, waitMs);
+
+                navigator.mediaDevices.getUserMedia(constraints).then(function(stream) {
+                    if (settled) {
+                        log("Discarding late getUserMedia stream resolved after timeout");
+                        stopStreamTracks(stream);
+                        return;
+                    }
+                    settled = true;
+                    clearTimeout(timer);
+                    log("Acquired local media stream (" + stream.getTracks().length + " track(s))");
+                    resolve(stream);
+                }).catch(function(err) {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    log("getUserMedia failed: " + ((err && err.name) ? (err.name + ": " + err.message) : String(err)));
+                    reject(err);
+                });
+            });
         }
 
         window.onerror = function(msg, url, lineNo, columnNo, error) {
@@ -211,11 +274,11 @@
         }
 
         function videoCallStream(video) {
-            return navigator.mediaDevices.getUserMedia({ audio: true, video: videoConstraint(video) })
+            return acquireMediaStream({ audio: true, video: videoConstraint(video) })
                 .catch(function(err) {
                     log("Camera unavailable, audio only: " + err);
                     if (window.AndroidBridge && window.AndroidBridge.onCameraUnavailable) window.AndroidBridge.onCameraUnavailable();
-                    return navigator.mediaDevices.getUserMedia({ audio: true });
+                    return acquireMediaStream({ audio: true, video: false });
                 });
         }
 
@@ -307,7 +370,8 @@
 
         function initUA(wsUrl, sipUsername, password, domain, displayName, turnUrl, turnUser, turnPass) {
             try {
-                var configKey = JSON.stringify([wsUrl, sipUsername, password, domain, turnUrl, turnUser, turnPass]);
+                var normalizedTurnUrls = normalizeTurnUrls(turnUrl);
+                var configKey = JSON.stringify([wsUrl, sipUsername, password, domain, normalizedTurnUrls, turnUser, turnPass]);
 
                 if (ua && currentConfigKey === configKey) {
                     if (ua.isConnected && ua.isConnected()) {
@@ -336,10 +400,10 @@
                 var socket = new JsSIP.WebSocketInterface(wsUrl);
 
                 globalIceServers = [];
-                var turnVar = !!(turnUrl && turnUser && turnPass);
+                var turnVar = !!(normalizedTurnUrls.length > 0 && turnUser && turnPass);
                 if (turnVar) {
                     globalIceServers.push({
-                        urls: turnUrl,
+                        urls: normalizedTurnUrls,
                         username: turnUser,
                         credential: turnPass
                     });
@@ -446,6 +510,30 @@
             if (!session || session._eventsBound) return;
             session._eventsBound = true;
 
+            session.on('sending', function(e) {
+                log("Sending SIP " + ((e && e.request && e.request.method) ? e.request.method : "INVITE"));
+            });
+
+            session.on('getusermediafailed', function(err) {
+                log("JsSIP getusermediafailed: " + err);
+            });
+
+            session.on('peerconnection:createofferfailed', function(err) {
+                log("JsSIP createofferfailed: " + err);
+            });
+
+            session.on('peerconnection:setlocaldescriptionfailed', function(err) {
+                log("JsSIP setlocaldescriptionfailed: " + err);
+            });
+
+            session.on('peerconnection:createanswerfailed', function(err) {
+                log("JsSIP createanswerfailed: " + err);
+            });
+
+            session.on('peerconnection:setremotedescriptionfailed', function(err) {
+                log("JsSIP setremotedescriptionfailed: " + err);
+            });
+
             session.on('progress', function(e) {
                 log("Call progress: " + (e.originator || ""));
                 if (window.AndroidBridge) window.AndroidBridge.onCallProgress();
@@ -479,6 +567,7 @@
         }
 
         function makeCall(target, domain, turnUrl, turnUser, turnPass, video) {
+            var callToken = ++outgoingCallToken;
             try {
                 if (!ua) {
                     log("makeCall error: UA not initialized");
@@ -508,11 +597,14 @@
                 log("Placing call to: " + targetUri);
 
                 var iceServers = (globalIceServers && globalIceServers.length > 0) ? globalIceServers.slice() : [];
-                if (turnUrl && turnUser && turnPass) {
-                    var exists = iceServers.some(function(s) { return s.urls === turnUrl; });
+                var extraTurnUrls = normalizeTurnUrls(turnUrl);
+                if (extraTurnUrls.length > 0 && turnUser && turnPass) {
+                    var exists = iceServers.some(function(s) {
+                        return JSON.stringify(normalizeTurnUrls(s.urls)) === JSON.stringify(extraTurnUrls);
+                    });
                     if (!exists) {
                         iceServers.unshift({
-                            urls: turnUrl,
+                            urls: extraTurnUrls,
                             username: turnUser,
                             credential: turnPass
                         });
@@ -529,29 +621,34 @@
                     iceServers.push({ urls: "stun:stun.l.google.com:19302" });
                 }
 
-                var options = {
-                    mediaConstraints: { audio: true, video: videoConstraint(video) },
-                    pcConfig: { iceServers: iceServers },
-                    sessionTimersExpires: 120,
-                    eventHandlers: {
-                        peerconnection: function(e) {
-                            attachPeerConnectionHandlers(e.peerconnection);
-                        }
+                var pcHandlers = {
+                    peerconnection: function(e) {
+                        attachPeerConnectionHandlers(e.peerconnection);
                     }
                 };
 
-                if (video) {
-                    videoCallStream(video).then(function(stream) {
-                        delete options.mediaConstraints;
-                        options.mediaStream = stream;
-                        placeCall(targetUri, options);
-                    }).catch(function(err) {
-                        log("makeCall: no microphone: " + err);
-                        if (window.AndroidBridge) window.AndroidBridge.onCallEnded("NO_MEDIA");
+                var streamPromise = video
+                    ? videoCallStream(video)
+                    : acquireMediaStream({ audio: true, video: false });
+
+                streamPromise.then(function(stream) {
+                    if (callToken !== outgoingCallToken || !ua) {
+                        log("makeCall aborted before ua.call (cancelled or re-initiated)");
+                        stopStreamTracks(stream);
+                        return;
+                    }
+                    placeCall(targetUri, {
+                        mediaStream: stream,
+                        pcConfig: { iceServers: iceServers },
+                        sessionTimersExpires: 120,
+                        eventHandlers: pcHandlers
                     });
-                    return;
-                }
-                placeCall(targetUri, options);
+                }).catch(function(err) {
+                    if (callToken !== outgoingCallToken) return;
+                    log("makeCall: no media stream (" + ((err && err.name) ? (err.name + ": " + err.message) : String(err)) + ")");
+                    cleanupMedia();
+                    if (window.AndroidBridge) window.AndroidBridge.onCallEnded("NO_MEDIA");
+                });
             } catch (err) {
                 log("Exception in makeCall: " + err.message);
                 cleanupMedia();
@@ -580,21 +677,27 @@
         }
 
         function answerCall(video) {
-            if (video && currentSession && currentSession.direction === 'incoming') {
-                var session = currentSession;
-                videoCallStream(video).then(function(stream) {
-                    if (session !== currentSession || session.isEnded()) {
-                        stream.getTracks().forEach(function(t) { t.stop(); });
-                        return;
-                    }
-                    answerWith({ mediaStream: stream, pcConfig: { iceServers: globalIceServers } });
-                }).catch(function(err) {
-                    log("answerCall: no microphone: " + err);
-                    answerWith({ mediaConstraints: { audio: true, video: false }, pcConfig: { iceServers: globalIceServers } });
-                });
+            if (!currentSession || currentSession.direction !== 'incoming') {
+                log("answerCall error: No active incoming session");
+                if (window.AndroidBridge) window.AndroidBridge.onCallEnded("NO_INCOMING_SESSION");
                 return;
             }
-            answerWith({ mediaConstraints: { audio: true, video: false }, pcConfig: { iceServers: globalIceServers } });
+            var session = currentSession;
+            var streamPromise = video
+                ? videoCallStream(video)
+                : acquireMediaStream({ audio: true, video: false });
+
+            streamPromise.then(function(stream) {
+                if (session !== currentSession || session.isEnded()) {
+                    stopStreamTracks(stream);
+                    return;
+                }
+                answerWith({ mediaStream: stream, pcConfig: { iceServers: globalIceServers } });
+            }).catch(function(err) {
+                log("answerCall: no media stream (" + ((err && err.name) ? (err.name + ": " + err.message) : String(err)) + ")");
+                cleanupMedia(session);
+                if (window.AndroidBridge) window.AndroidBridge.onCallEnded("NO_MEDIA");
+            });
         }
 
         function answerWith(answerOptions) {
@@ -642,6 +745,7 @@
         }
 
         function hangupCall() {
+            outgoingCallToken++;
             log("Terminating call");
             if (currentSession) {
                 var sess = currentSession;
@@ -776,6 +880,7 @@
         }, 30000);
 
         function destroyUA() {
+            outgoingCallToken++;
             cleanupMedia();
             currentConfigKey = "";
             currentSession = null;

@@ -11,6 +11,51 @@ public final class AudioSessionManager: NSObject, ObservableObject {
         super.init()
     }
 
+    public var isMicrophoneAuthorized: Bool {
+        if #available(iOS 17.0, *) {
+            return AVAudioApplication.shared.recordPermission == .granted
+        }
+        return AVAudioSession.sharedInstance().recordPermission == .granted
+    }
+
+    public func requestMicrophonePermission(completion: @escaping (Bool) -> Void) {
+        if #available(iOS 17.0, *) {
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted:
+                DispatchQueue.main.async { completion(true) }
+            case .denied:
+                AppLogManager.shared.warn("AudioSession", "Microphone permission previously denied")
+                DispatchQueue.main.async { completion(false) }
+            case .undetermined:
+                AppLogManager.shared.info("AudioSession", "Requesting native microphone permission (iOS 17+)")
+                AVAudioApplication.requestRecordPermission { granted in
+                    AppLogManager.shared.info("AudioSession", "Microphone permission granted: \(granted)")
+                    DispatchQueue.main.async { completion(granted) }
+                }
+            @unknown default:
+                DispatchQueue.main.async { completion(false) }
+            }
+            return
+        }
+
+        let session = AVAudioSession.sharedInstance()
+        switch session.recordPermission {
+        case .granted:
+            DispatchQueue.main.async { completion(true) }
+        case .denied:
+            AppLogManager.shared.warn("AudioSession", "Microphone permission previously denied")
+            DispatchQueue.main.async { completion(false) }
+        case .undetermined:
+            AppLogManager.shared.info("AudioSession", "Requesting native microphone permission")
+            session.requestRecordPermission { granted in
+                AppLogManager.shared.info("AudioSession", "Microphone permission granted: \(granted)")
+                DispatchQueue.main.async { completion(granted) }
+            }
+        @unknown default:
+            DispatchQueue.main.async { completion(false) }
+        }
+    }
+
     public func configureAudioSessionForCall() {
         let session = AVAudioSession.sharedInstance()
         do {
