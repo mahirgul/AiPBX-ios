@@ -339,6 +339,60 @@ public struct VideoSettings: Codable, Equatable {
     public let fps: Int?
 }
 
+public struct AgentQueueItem: Codable, Identifiable {
+    public let id: Int
+    public let queueName: String
+    public let title: String
+    public let assigned: Bool
+    public let isStatic: Bool
+    public let inQueue: Bool
+    public let isPaused: Bool
+    public let deviceOffline: Bool
+    public let waitingCount: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case queueName = "queue_name"
+        case title
+        case assigned
+        case isStatic = "is_static"
+        case inQueue = "in_queue"
+        case isPaused = "is_paused"
+        case deviceOffline = "device_offline"
+        case waitingCount = "waiting_count"
+    }
+}
+
+public struct AgentStatusResponse: Codable {
+    public let success: Bool
+    public let canOperate: Bool
+    public let agentExtension: String
+    public let isLoggedIn: Bool
+    public let isPaused: Bool
+    public let pauseReason: String?
+    public let pauseDuration: Int
+    public let queues: [AgentQueueItem]
+    public let reasons: [String]
+    public let reasonIcons: [String: String]?
+    public let message: String?
+    public let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case canOperate = "can_operate"
+        case agentExtension = "agent_extension"
+        case isLoggedIn = "is_logged_in"
+        case isPaused = "is_paused"
+        case pauseReason = "pause_reason"
+        case pauseDuration = "pause_duration"
+        case queues
+        case reasons
+        case reasonIcons = "reason_icons"
+        case message
+        case error
+    }
+}
+
 public struct FeatureSettings: Codable {
     public let extensionNumber: String
     public var dndEnabled: Bool

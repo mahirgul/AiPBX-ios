@@ -455,6 +455,53 @@ public final class ApiClient {
         return res.success
     }
 
+    public func getAgentStatus(baseUrl: String, token: String) async throws -> AgentStatusResponse {
+        let base = cleanUrl(baseUrl)
+        guard let url = URL(string: "\(base)/api/mobile/agent.php") else {
+            throw ApiError.invalidUrl
+        }
+        var request = makeRequest(url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
+            throw ApiError.serverError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 500, message: L("Could not get agent status"))
+        }
+        return try JSONDecoder().decode(AgentStatusResponse.self, from: data)
+    }
+
+    public func postAgentAction(
+        baseUrl: String,
+        token: String,
+        action: String,
+        reason: String? = nil,
+        queueName: String? = nil,
+        login: Bool? = nil
+    ) async throws -> AgentStatusResponse {
+        let base = cleanUrl(baseUrl)
+        guard let url = URL(string: "\(base)/api/mobile/agent.php") else {
+            throw ApiError.invalidUrl
+        }
+        var request = makeRequest(url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+
+        var body: [String: Any] = ["action": action]
+        if let reason = reason, !reason.isEmpty { body["reason"] = reason }
+        if let queueName = queueName, !queueName.isEmpty { body["queue_name"] = queueName }
+        if let login = login { body["login"] = login }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let res = try JSONDecoder().decode(AgentStatusResponse.self, from: data)
+        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode), res.success else {
+            throw ApiError.custom(res.error ?? L("Agent action failed"))
+        }
+        return res
+    }
+
     // MARK: - Chat APIs
 
     public func getChatConversations(baseUrl: String, token: String) async throws -> [ChatConversation] {
