@@ -40,12 +40,19 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     @Published public var voicemailMessages: [VoicemailMessage] = []
     @Published public var newVoicemailCount: Int = 0
 
-    /// An aipbx://login link or a QR from another server: waiting for the user's confirmation.
+    /// An aipbx://login link, browser sign-in callback, or QR from another server: waiting for the user's confirmation.
     public struct PendingLinkLogin: Identifiable {
         public let id = UUID()
         public let serverUrl: String
         public let token: String
+        public let isExternalAuth: Bool
         public var host: String { URL(string: serverUrl)?.host ?? serverUrl }
+
+        public init(serverUrl: String, token: String, isExternalAuth: Bool = false) {
+            self.serverUrl = serverUrl
+            self.token = token
+            self.isExternalAuth = isExternalAuth
+        }
     }
     @Published public var pendingLinkLogin: PendingLinkLogin? = nil
     @Published public var activeConversationId: Int? = nil
@@ -66,7 +73,8 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         ApiClient.shared.onTokenRefreshed = { [weak self] refreshedBaseUrl, oldToken, res in
             Task { @MainActor in
                 guard let self = self,
-                      self.cleanUrl(self.baseUrl) == self.cleanUrl(refreshedBaseUrl),
+                      let currentBase = self.cleanUrl(self.baseUrl),
+                      currentBase == self.cleanUrl(refreshedBaseUrl),
                       self.token == oldToken else { return }
                 if let newTok = res.token, !newTok.isEmpty {
                     self.token = newTok
@@ -87,7 +95,8 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         ApiClient.shared.onSessionRejected = { [weak self] rejectedBaseUrl, rejectedToken in
             Task { @MainActor in
                 guard let self = self,
-                      self.cleanUrl(self.baseUrl) == self.cleanUrl(rejectedBaseUrl),
+                      let currentBase = self.cleanUrl(self.baseUrl),
+                      currentBase == self.cleanUrl(rejectedBaseUrl),
                       self.token == rejectedToken else { return }
                 self.logout()
             }
@@ -168,16 +177,17 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     public func handleLoginSuccess(res: LoginResponse, serverUrl: String) async {
         sessionGeneration &+= 1
         sipRegistrationPending = false
-        self.baseUrl = serverUrl
+        let normalizedUrl = cleanUrl(serverUrl) ?? serverUrl
+        self.baseUrl = normalizedUrl
         self.token = res.token
         self.userProfile = res.user
         self.sipCredentials = res.sip
         self.isLoggedIn = true
         self.isLoading = false
 
-        UserDefaults.standard.set(serverUrl, forKey: "aipbx_base_url")
+        UserDefaults.standard.set(normalizedUrl, forKey: "aipbx_base_url")
         if let tok = res.token, !tok.isEmpty {
-            SessionStore.save(baseUrl: serverUrl, token: tok)
+            SessionStore.save(baseUrl: normalizedUrl, token: tok)
         }
         PushRegistrationManager.shared.uploadIfPossible()
 
@@ -190,7 +200,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
 
         // Connect Chat WebSocket
         if let tok = res.token {
-            ChatWebSocketManager.shared.connect(baseUrl: serverUrl, token: tok)
+            ChatWebSocketManager.shared.connect(baseUrl: normalizedUrl, token: tok)
         }
 
         // Refresh initial data
@@ -227,8 +237,25 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         }
     }
 
-    private func cleanUrl(_ url: String) -> String {
-        return url.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    private func cleanUrl(_ url: String) -> String? {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty,
+              var components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(), scheme == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil else {
+            return nil
+        }
+        components.scheme = "https"
+        components.host = host.lowercased()
+        components.path = components.path.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        guard let normalized = components.string, components.url != nil else {
+            return nil
+        }
+        return normalized
     }
 
     public struct PendingAuthFlow {
@@ -241,7 +268,10 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     public var activeAuthFlow: PendingAuthFlow?
 
     public func startExternalAuth(serverUrl: String) {
-        let clean = cleanUrl(serverUrl)
+        guard let clean = cleanUrl(serverUrl) else {
+            activeAuthFlow = nil
+            return
+        }
         activeAuthFlow = PendingAuthFlow(serverUrl: clean, startedAt: Date())
     }
 
@@ -256,10 +286,9 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         switch url.host {
         case "login":
             // Invitation email / mobile sign-in page: aipbx://login?server=…&token=…
-            let server = (param("server") ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let rawServer = param("server") ?? ""
             let token = param("token") ?? ""
-            let lower = server.lowercased()
-            guard lower.hasPrefix("https://"), !token.isEmpty else {
+            guard let server = cleanUrl(rawServer), !token.isEmpty else {
                 errorMessage = L("The sign-in link is missing or broken.")
                 return
             }
@@ -268,7 +297,8 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
 
         case "auth":
             // Returning from external OAuth (Google / SAML / OIDC)
-            guard let flow = activeAuthFlow, flow.isValid else {
+            guard let flow = activeAuthFlow, flow.isValid,
+                  let targetServer = cleanUrl(flow.serverUrl) else {
                 errorMessage = L("Google sign-in could not be completed. Please try again.")
                 activeAuthFlow = nil
                 return
@@ -280,15 +310,8 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
                     errorMessage = L("Google sign-in could not be completed. Please try again.")
                     return
                 }
-                let targetServer = flow.serverUrl
-                if isLoggedIn {
-                    // Prompt for confirmation before switching account if already logged in
-                    pendingLinkLogin = PendingLinkLogin(serverUrl: targetServer, token: code)
-                } else {
-                    Task { @MainActor in
-                        _ = await self.loginWithQr(serverUrl: targetServer, qrToken: code)
-                    }
-                }
+                // Always require explicit user confirmation before exchanging the callback code.
+                pendingLinkLogin = PendingLinkLogin(serverUrl: targetServer, token: code, isExternalAuth: true)
             } else {
                 // Do not display raw, untrusted external error text
                 errorMessage = L("Google sign-in failed.")
@@ -330,6 +353,9 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         SessionStore.clear()
         SipWebRtcEngine.shared.unregister()
         ChatWebSocketManager.shared.disconnect()
+        URLCache.shared.removeAllCachedResponses()
+        let tempAttachments = FileManager.default.temporaryDirectory.appendingPathComponent("aipbx-attachments", isDirectory: true)
+        try? FileManager.default.removeItem(at: tempAttachments)
 
         isLoggedIn = false
         token = nil
@@ -365,7 +391,8 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
                 let res = try await ApiClient.shared.refreshSession(baseUrl: saved.baseUrl, token: saved.token)
                 guard let currentSaved = SessionStore.load(),
                       currentSaved.token == saved.token,
-                      self.cleanUrl(currentSaved.baseUrl) == self.cleanUrl(saved.baseUrl) else {
+                      let currentClean = self.cleanUrl(currentSaved.baseUrl),
+                      currentClean == self.cleanUrl(saved.baseUrl) else {
                     AppLogManager.shared.info("AppState", "Session changed or cleared during restore; ignoring stale response")
                     return false
                 }
@@ -375,7 +402,8 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
             } catch ApiError.serverError(let code, _) where code == 401 || code == 403 {
                 if let currentSaved = SessionStore.load(),
                    currentSaved.token == saved.token,
-                   self.cleanUrl(currentSaved.baseUrl) == self.cleanUrl(saved.baseUrl) {
+                   let currentClean = self.cleanUrl(currentSaved.baseUrl),
+                   currentClean == self.cleanUrl(saved.baseUrl) {
                     SessionStore.clear()
                 }
                 AppLogManager.shared.warn("AppState", "Saved session rejected (\(code)); sign-in needed")

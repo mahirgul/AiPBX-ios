@@ -18,6 +18,7 @@ private final class EngineSchemeHandler: NSObject, WKURLSchemeHandler {
     private static let allowedResources: [String: (name: String, ext: String, mime: String)] = [
         "phone_engine.html": ("phone_engine", "html", "text/html; charset=utf-8"),
         "jssip.min.js": ("jssip.min", "js", "application/javascript; charset=utf-8"),
+        "aipbx-sip-core.js": ("aipbx-sip-core", "js", "application/javascript; charset=utf-8"),
     ]
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
@@ -112,20 +113,12 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
     }
 
     private func loadHtml() {
-        if let schemeUrl = URL(string: "\(Self.engineScheme)://local/phone_engine.html") {
-            webView?.load(URLRequest(url: schemeUrl))
-            AppLogManager.shared.info("SipEngine", "Loading phone_engine.html via \(Self.engineScheme)://local/...")
+        guard let schemeUrl = URL(string: "\(Self.engineScheme)://local/phone_engine.html") else {
+            AppLogManager.shared.error("SipEngine", "Could not build \(Self.engineScheme) URL")
             return
         }
-
-        guard let htmlUrl = Bundle.main.url(forResource: "phone_engine", withExtension: "html") else {
-            AppLogManager.shared.error("SipEngine", "phone_engine.html not found in bundle")
-            return
-        }
-
-        let accessUrl = htmlUrl.deletingLastPathComponent()
-        webView?.loadFileURL(htmlUrl, allowingReadAccessTo: accessUrl)
-        AppLogManager.shared.info("SipEngine", "Loading phone_engine.html...")
+        webView?.load(URLRequest(url: schemeUrl))
+        AppLogManager.shared.info("SipEngine", "Loading phone_engine.html via \(Self.engineScheme)://local/...")
     }
 
     // MARK: - Window Attachment & Video Container
@@ -433,7 +426,7 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
     public func sendDTMF(_ tone: String) {
         let escaped = escapeForJs(tone)
         evaluateJs("sendDtmf('\(escaped)');")
-        AppLogManager.shared.debug("SipEngine", "DTMF sent: \(tone)")
+        AppLogManager.shared.debug("SipEngine", "DTMF sent")
     }
 
     public func unregister() {
@@ -470,7 +463,11 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
     // MARK: - WKScriptMessageHandler
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
         guard message.name == "iosBridge",
+              message.frameInfo.isMainFrame,
+              origin.protocol.lowercased() == Self.engineScheme,
+              origin.host.lowercased() == "local",
               let body = message.body as? [String: Any],
               let action = body["action"] as? String else {
             return
@@ -605,12 +602,25 @@ public final class SipWebRtcEngine: NSObject, ObservableObject, WKScriptMessageH
                         decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let proto = origin.protocol.lowercased()
         let host = origin.host.lowercased()
-        if (proto == Self.engineScheme && host == "local") || origin.host.isEmpty || proto == "file" || proto == "about" {
+        if frame.isMainFrame && proto == Self.engineScheme && host == "local" {
             AppLogManager.shared.info("SipEngine", "Granting media capture permission for bundled WebRTC engine (\(proto)://\(host))")
             decisionHandler(.grant)
         } else {
             AppLogManager.shared.warn("SipEngine", "Denied media capture permission for external origin: \(origin.host)")
             decisionHandler(.deny)
+        }
+    }
+
+    public func webView(_ webView: WKWebView,
+                        decidePolicyFor navigationAction: WKNavigationAction,
+                        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let url = navigationAction.request.url,
+           url.scheme?.lowercased() == Self.engineScheme,
+           url.host?.lowercased() == "local" {
+            decisionHandler(.allow)
+        } else {
+            AppLogManager.shared.warn("SipEngine", "Blocked unexpected navigation in engine WebView")
+            decisionHandler(.cancel)
         }
     }
 

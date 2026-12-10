@@ -21,6 +21,18 @@ public enum ApiError: LocalizedError {
     }
 }
 
+private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
 public final class ApiClient {
     /// Every request carries the app language, so the server answers in it.
     private func makeRequest(_ url: URL) -> URLRequest {
@@ -38,6 +50,7 @@ public final class ApiClient {
     /// Carries the server address and rejected token so receivers only act if still on that session.
     public var onSessionRejected: ((_ baseUrl: String, _ rejectedToken: String) -> Void)?
 
+    private let sessionDelegate = NoRedirectDelegate()
     private let session: URLSession
     private let refreshLock = NSLock()
     private var inFlightRefreshes: [String: Task<LoginResponse, Error>] = [:]
@@ -46,11 +59,123 @@ public final class ApiClient {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15.0
         config.timeoutIntervalForResource = 30.0
-        self.session = URLSession(configuration: config)
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        self.session = URLSession(configuration: config, delegate: sessionDelegate, delegateQueue: nil)
     }
 
     private func cleanUrl(_ baseUrl: String) -> String {
-        return baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let trimmed = baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty,
+              var components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(), scheme == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil else {
+            return ""
+        }
+        components.scheme = "https"
+        components.host = host.lowercased()
+        components.path = components.path.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        guard components.url != nil, let normalized = components.string else {
+            return ""
+        }
+        return normalized
+    }
+
+    public func httpsEndpoint(baseUrl: String, path: String, queryItems: [URLQueryItem] = []) -> URL? {
+        let cleanBase = cleanUrl(baseUrl)
+        guard !cleanBase.isEmpty,
+              var components = URLComponents(string: cleanBase) else {
+            return nil
+        }
+        let basePath = components.path.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        let normalizedPath = path.hasPrefix("/") ? path : "/\(path)"
+        components.path = basePath + normalizedPath
+        components.queryItems = queryItems.isEmpty ? nil : queryItems
+        return components.url
+    }
+
+    public func pinnedMediaUrl(from rawOrRelativeUrl: String, baseUrl: String) -> URL? {
+        let cleanBase = cleanUrl(baseUrl)
+        guard !cleanBase.isEmpty,
+              let baseComp = URLComponents(string: cleanBase),
+              let baseHost = baseComp.host?.lowercased(), !baseHost.isEmpty else {
+            return nil
+        }
+        let raw = rawOrRelativeUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty,
+              let rawComp = URLComponents(string: raw),
+              rawComp.user == nil,
+              rawComp.password == nil,
+              rawComp.fragment == nil else {
+            return nil
+        }
+        if rawComp.scheme != nil || rawComp.host != nil {
+            guard rawComp.scheme?.lowercased() == "https",
+                  let rawHost = rawComp.host?.lowercased(), rawHost == baseHost,
+                  rawComp.port == baseComp.port else {
+                return nil
+            }
+        }
+        let rawPath = rawComp.path.hasPrefix("/") ? rawComp.path : "/\(rawComp.path)"
+        let segments = rawPath.split(separator: "/", omittingEmptySubsequences: false).map { String($0) }
+        guard !segments.contains("."), !segments.contains(".."),
+              !rawPath.contains("\\"),
+              !rawComp.percentEncodedPath.lowercased().contains("%2f"),
+              !rawComp.percentEncodedPath.lowercased().contains("%5c") else {
+            return nil
+        }
+        let basePath = baseComp.path.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        let finalPath: String
+        if !basePath.isEmpty && rawPath.hasPrefix(basePath + "/chat/media/") {
+            finalPath = rawPath
+        } else if rawPath.hasPrefix("/chat/media/") {
+            finalPath = basePath + rawPath
+        } else {
+            return nil
+        }
+        var pinned = URLComponents()
+        pinned.scheme = "https"
+        pinned.host = baseHost
+        pinned.port = baseComp.port
+        pinned.path = finalPath
+        pinned.percentEncodedQuery = rawComp.percentEncodedQuery
+        return pinned.url
+    }
+
+    public func fetchMediaData(from rawOrRelativeUrl: String, baseUrl: String, token: String? = nil) async throws -> Data {
+        let base = cleanUrl(baseUrl)
+        guard !base.isEmpty,
+              let url = pinnedMediaUrl(from: rawOrRelativeUrl, baseUrl: base) else {
+            throw ApiError.invalidUrl
+        }
+        let authToken: String
+        if let token = token {
+            guard !token.isEmpty else {
+                throw ApiError.serverError(statusCode: 401, message: L("AiPBX session ended"))
+            }
+            authToken = token
+        } else if let saved = SessionStore.load(),
+                  cleanUrl(saved.baseUrl) == base,
+                  !saved.token.isEmpty {
+            authToken = saved.token
+        } else {
+            throw ApiError.serverError(statusCode: 401, message: L("AiPBX session ended"))
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: authToken)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 500
+        guard (200...299).contains(status), !data.isEmpty else {
+            throw ApiError.serverError(statusCode: status, message: L("Could not load the photo"))
+        }
+        return data
     }
 
     /// Executes an authenticated request and reactively refreshes the token once on HTTP 401.
@@ -60,6 +185,7 @@ public final class ApiClient {
         let started = SessionStore.load()
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 401,
+              !cleanBase.isEmpty,
               let started, cleanUrl(started.baseUrl) == cleanBase, started.token == token, !token.isEmpty,
               let saved = SessionStore.load(), cleanUrl(saved.baseUrl) == cleanBase,
               saved.generation == started.generation else {
@@ -157,8 +283,7 @@ public final class ApiClient {
     // MARK: - Server Ping & Login
 
     public func ping(baseUrl: String) async throws -> ServerInfo {
-        let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/ping.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/ping.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -178,8 +303,7 @@ public final class ApiClient {
     }
 
     public func login(baseUrl: String, userOrExt: String, pass: String, otp: String? = nil) async throws -> LoginResponse {
-        let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/login.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/login.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -224,8 +348,7 @@ public final class ApiClient {
     }
 
     public func googleLogin(baseUrl: String, idToken: String) async throws -> LoginResponse {
-        let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/google_login.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/google_login.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -260,8 +383,7 @@ public final class ApiClient {
     }
 
     public func qrLogin(baseUrl: String, qrToken: String) async throws -> LoginResponse {
-        let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/qr_login.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/qr_login.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -303,7 +425,7 @@ public final class ApiClient {
 
     public func getVoicemail(baseUrl: String, token: String) async throws -> VoicemailResponse {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/voicemail.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/voicemail.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -322,7 +444,7 @@ public final class ApiClient {
 
     public func voicemailAction(baseUrl: String, token: String, action: String, id: String) async throws -> VoicemailResponse {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/voicemail.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/voicemail.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -343,8 +465,14 @@ public final class ApiClient {
 
     public func downloadVoicemail(baseUrl: String, token: String, id: String) async throws -> Data {
         let base = cleanUrl(baseUrl)
-        let encodedId = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id
-        guard let url = URL(string: "\(base)/api/mobile/voicemail.php?action=play&id=\(encodedId)") else {
+        guard let url = httpsEndpoint(
+            baseUrl: baseUrl,
+            path: "/api/mobile/voicemail.php",
+            queryItems: [
+                URLQueryItem(name: "action", value: "play"),
+                URLQueryItem(name: "id", value: id)
+            ]
+        ) else {
             throw ApiError.invalidUrl
         }
 
@@ -365,7 +493,15 @@ public final class ApiClient {
     // The endpoint on the server is call_history.php (same as Android); there was no history.php (404).
     public func getCallHistory(baseUrl: String, token: String, filter: String = "all", limit: Int = 100, offset: Int = 0) async throws -> CallHistoryResponse {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/call_history.php?filter=\(filter)&limit=\(limit)&offset=\(offset)") else {
+        guard let url = httpsEndpoint(
+            baseUrl: baseUrl,
+            path: "/api/mobile/call_history.php",
+            queryItems: [
+                URLQueryItem(name: "filter", value: filter),
+                URLQueryItem(name: "limit", value: "\(limit)"),
+                URLQueryItem(name: "offset", value: "\(offset)")
+            ]
+        ) else {
             throw ApiError.invalidUrl
         }
 
@@ -385,7 +521,7 @@ public final class ApiClient {
 
     public func getContacts(baseUrl: String, token: String) async throws -> [ContactItem] {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/contacts.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/contacts.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -406,7 +542,7 @@ public final class ApiClient {
 
     public func getFeatures(baseUrl: String, token: String) async throws -> FeatureSettings {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/features.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/features.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -428,7 +564,7 @@ public final class ApiClient {
 
     public func updateFeatures(baseUrl: String, token: String, settings: FeatureSettings) async throws -> Bool {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/features.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/features.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -457,7 +593,7 @@ public final class ApiClient {
 
     public func getAgentStatus(baseUrl: String, token: String) async throws -> AgentStatusResponse {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/agent.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/agent.php") else {
             throw ApiError.invalidUrl
         }
         var request = makeRequest(url)
@@ -480,7 +616,7 @@ public final class ApiClient {
         login: Bool? = nil
     ) async throws -> AgentStatusResponse {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/agent.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/agent.php") else {
             throw ApiError.invalidUrl
         }
         var request = makeRequest(url)
@@ -506,7 +642,7 @@ public final class ApiClient {
 
     public func getChatConversations(baseUrl: String, token: String) async throws -> [ChatConversation] {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations") else {
             throw ApiError.invalidUrl
         }
 
@@ -525,11 +661,14 @@ public final class ApiClient {
 
     public func getChatMessages(baseUrl: String, token: String, convId: Int, limit: Int = 50, beforeId: Int64 = 0) async throws -> [ChatMessage] {
         let base = cleanUrl(baseUrl)
-        var urlStr = "\(base)/chat/api/messages?conversation_id=\(convId)&limit=\(limit)"
+        var queryItems = [
+            URLQueryItem(name: "conversation_id", value: "\(convId)"),
+            URLQueryItem(name: "limit", value: "\(limit)")
+        ]
         if beforeId > 0 {
-            urlStr += "&before_id=\(beforeId)"
+            queryItems.append(URLQueryItem(name: "before_id", value: "\(beforeId)"))
         }
-        guard let url = URL(string: urlStr) else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/messages", queryItems: queryItems) else {
             throw ApiError.invalidUrl
         }
 
@@ -548,7 +687,7 @@ public final class ApiClient {
 
     public func createDirectChat(baseUrl: String, token: String, targetExt: String) async throws -> ChatConversation {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/direct") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/direct") else {
             throw ApiError.invalidUrl
         }
 
@@ -576,7 +715,7 @@ public final class ApiClient {
 
     public func uploadChatFile(baseUrl: String, token: String, fileData: Data, fileName: String, mimeType: String) async throws -> ChatUploadResponse {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/upload") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/upload") else {
             throw ApiError.invalidUrl
         }
 
@@ -606,7 +745,7 @@ public final class ApiClient {
 
     public func createGroupChat(baseUrl: String, token: String, title: String, members: [String], description: String = "") async throws -> ChatConversation {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/group") else {
             throw ApiError.invalidUrl
         }
 
@@ -636,7 +775,11 @@ public final class ApiClient {
 
     public func getGroupDetails(baseUrl: String, token: String, convId: Int) async throws -> ChatConversation {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group?conversation_id=\(convId)") else {
+        guard let url = httpsEndpoint(
+            baseUrl: baseUrl,
+            path: "/chat/api/conversations/group",
+            queryItems: [URLQueryItem(name: "conversation_id", value: "\(convId)")]
+        ) else {
             throw ApiError.invalidUrl
         }
 
@@ -655,7 +798,7 @@ public final class ApiClient {
 
     public func updateGroupInfo(baseUrl: String, token: String, convId: Int, title: String, description: String = "") async throws -> ChatConversation {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group/update") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/group/update") else {
             throw ApiError.invalidUrl
         }
 
@@ -680,7 +823,7 @@ public final class ApiClient {
 
     public func addGroupMembers(baseUrl: String, token: String, convId: Int, extensions: [String]) async throws -> [String] {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group/members/add") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/group/members/add") else {
             throw ApiError.invalidUrl
         }
 
@@ -704,7 +847,7 @@ public final class ApiClient {
 
     public func removeGroupMember(baseUrl: String, token: String, convId: Int, extensionNumber: String) async throws -> Bool {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group/members/remove") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/group/members/remove") else {
             throw ApiError.invalidUrl
         }
 
@@ -728,7 +871,7 @@ public final class ApiClient {
 
     public func updateGroupMemberRole(baseUrl: String, token: String, convId: Int, extensionNumber: String, role: String) async throws -> Bool {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group/members/role") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/group/members/role") else {
             throw ApiError.invalidUrl
         }
 
@@ -753,7 +896,7 @@ public final class ApiClient {
 
     public func deleteGroup(baseUrl: String, token: String, convId: Int) async throws -> Bool {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group/delete") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/group/delete") else {
             throw ApiError.invalidUrl
         }
 
@@ -774,7 +917,7 @@ public final class ApiClient {
 
     public func leaveGroup(baseUrl: String, token: String, convId: Int) async throws -> Bool {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/conversations/group/leave") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/group/leave") else {
             throw ApiError.invalidUrl
         }
 
@@ -801,7 +944,7 @@ public final class ApiClient {
     /// The call records on the server are kept.
     public func hideCalls(baseUrl: String, token: String, callKeys: [String]?) async throws {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/call_history.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/call_history.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -828,7 +971,7 @@ public final class ApiClient {
     /// Sends a text message and returns its id (0 when the server did not say).
     public func sendChatText(baseUrl: String, token: String, convId: Int, text: String) async throws -> Int64 {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/messages") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/messages") else {
             throw ApiError.invalidUrl
         }
 
@@ -854,7 +997,7 @@ public final class ApiClient {
     /// Marks a conversation read up to lastMessageId.
     public func markChatRead(baseUrl: String, token: String, convId: Int, lastMessageId: Int64) async throws {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/read") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/read") else {
             throw ApiError.invalidUrl
         }
 
@@ -877,7 +1020,7 @@ public final class ApiClient {
     /// deleted (409) counts as done.
     public func deleteChatMessage(baseUrl: String, token: String, messageId: Int64) async throws {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/chat/api/messages/delete") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/messages/delete") else {
             throw ApiError.invalidUrl
         }
 
@@ -905,8 +1048,7 @@ public final class ApiClient {
     /// Exchanges a stored bearer token for a fresh sign-in package (new token,
     /// SIP and TURN credentials). Used to restore the session at launch.
     public func refreshSession(baseUrl: String, token: String) async throws -> LoginResponse {
-        let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/refresh.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/refresh.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -932,7 +1074,7 @@ public final class ApiClient {
     public func registerPushDevice(baseUrl: String, token: String, deviceId: String, apnsToken: String?,
                                    voipToken: String?, deviceName: String, appVersion: String, clearVoipToken: Bool = false) async throws {
         let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/fcm_token.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/fcm_token.php") else {
             throw ApiError.invalidUrl
         }
 
@@ -965,8 +1107,7 @@ public final class ApiClient {
 
     /// Stops pushes to this iPhone (sign-out).
     public func unregisterPushDevice(baseUrl: String, token: String, deviceId: String) async throws {
-        let base = cleanUrl(baseUrl)
-        guard let url = URL(string: "\(base)/api/mobile/fcm_token.php") else {
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/fcm_token.php") else {
             throw ApiError.invalidUrl
         }
 

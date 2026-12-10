@@ -28,6 +28,8 @@ public final class ChatWebSocketManager: NSObject, ObservableObject, URLSessionW
     private override init() {
         super.init()
         let config = URLSessionConfiguration.default
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         self.session = URLSession(configuration: config, delegate: self, delegateQueue: OperationQueue())
     }
 
@@ -44,25 +46,22 @@ public final class ChatWebSocketManager: NSObject, ObservableObject, URLSessionW
 
         disconnect(manual: false)
 
-        var wsProto = "wss://"
-        var cleanHost = baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleanHost.hasPrefix("http://") {
-            wsProto = "ws://"
-            cleanHost = String(cleanHost.dropFirst("http://".count))
-        } else if cleanHost.hasPrefix("https://") {
-            wsProto = "wss://"
-            cleanHost = String(cleanHost.dropFirst("https://".count))
+        guard let httpsUrl = ApiClient.shared.httpsEndpoint(baseUrl: baseUrl, path: "/chat/ws"),
+              var wsComponents = URLComponents(url: httpsUrl, resolvingAgainstBaseURL: false) else {
+            AppLogManager.shared.error("ChatWS", "Invalid WS URL")
+            return
         }
-        cleanHost = cleanHost.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-
-        guard let wsUrl = URL(string: "\(wsProto)\(cleanHost)/chat/ws?token=\(token)") else {
+        wsComponents.scheme = "wss"
+        guard let wsUrl = wsComponents.url else {
             AppLogManager.shared.error("ChatWS", "Invalid WS URL")
             return
         }
 
-        let maskedUrl = wsUrl.absoluteString.replacingOccurrences(of: "token=[^&]+", with: "token=REDACTED", options: .regularExpression)
-        AppLogManager.shared.info("ChatWS", "Connecting to WS: \(maskedUrl)")
-        webSocketTask = session?.webSocketTask(with: wsUrl)
+        var request = URLRequest(url: wsUrl)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        AppLogManager.shared.info("ChatWS", "Connecting to WS: \(wsUrl.absoluteString)")
+        webSocketTask = session?.webSocketTask(with: request)
         webSocketTask?.resume()
 
         if let task = webSocketTask { listenForMessages(task) }
@@ -196,6 +195,16 @@ public final class ChatWebSocketManager: NSObject, ObservableObject, URLSessionW
             self.isConnected = true
             self.delegate?.webSocketDidUpdateConnectionState(true)
         }
+    }
+
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 
     public func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {

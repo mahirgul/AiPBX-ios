@@ -10,10 +10,10 @@ root_dir = os.path.abspath(os.path.dirname(__file__))
 app_dir = os.path.join(root_dir, "AiPBX")
 
 version_file = os.path.join(root_dir, "VERSION")
-app_version = "1.50.37"
+app_version = "1.50.38"
 if os.path.isfile(version_file):
     with open(version_file, "r", encoding="utf-8") as vf:
-        app_version = vf.read().strip() or "1.50.37"
+        app_version = vf.read().strip() or "1.50.38"
 build_number = "77"
 
 swift_files = []

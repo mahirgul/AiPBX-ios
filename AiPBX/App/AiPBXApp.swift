@@ -51,9 +51,12 @@ struct AiPBXApp: App {
                     appState.handleDeepLinkUrl(url)
                 }
                 .alert(item: $appState.pendingLinkLogin) { pending in
-                    Alert(
+                    let prompt = pending.isExternalAuth
+                        ? L("Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself.", pending.host)
+                        : L("Sign in to the \"%@\" PBX?\n\nOnly confirm if you opened this link from an e-mail sent by your organization or from the QR code on your own screen.", pending.host)
+                    return Alert(
                         title: Text(L("Mobile Sign-in")),
-                        message: Text(L("Sign in to the \"%@\" PBX?\n\nOnly confirm if you opened this link from an e-mail sent by your organization or from the QR code on your own screen.", pending.host)
+                        message: Text(prompt
                                       + (appState.isLoggedIn ? "\n\n" + L("The open session is closed if this sign-in succeeds.") : "")),
                         primaryButton: .default(Text(L("Sign In"))) { appState.confirmPendingLinkLogin() },
                         secondaryButton: .cancel(Text(L("Cancel")))

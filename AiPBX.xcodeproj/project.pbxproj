@@ -44,6 +44,7 @@
 		AE7EFC983AABEF139DD4F1A2 /* LogViewerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70A1DAE57F278CE77101349 /* LogViewerView.swift */; };
 		1214382D08DFA621DA413CEC /* SettingsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E281B538D368E3B9D786AC5 /* SettingsTabView.swift */; };
 		45C65401C80450FEDFADDCBE /* jssip.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 4491659C355BA426C58890F1 /* jssip.min.js */; };
+		A1B2C3D4E5F60718293A4B5C /* aipbx-sip-core.js in Resources */ = {isa = PBXBuildFile; fileRef = F6E5D4C3B2A1908172635445 /* aipbx-sip-core.js */; };
 		C3765F5C7E2A5B48980BA084 /* phone_engine.html in Resources */ = {isa = PBXBuildFile; fileRef = 24C821D2FAF60C587288A293 /* phone_engine.html */; };
 		ACDDFBD22F87453F4F07CCA2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4D1C2CD162DFFB36E10BF93D /* Assets.xcassets */; };
 		71A77A0DAD7052447F3584DC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 535DAC8882659EA922843FD3 /* Localizable.strings */; };
@@ -94,6 +95,7 @@
 		A70A1DAE57F278CE77101349 /* LogViewerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LogViewerView.swift"; sourceTree = "<group>"; };
 		0E281B538D368E3B9D786AC5 /* SettingsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsTabView.swift"; sourceTree = "<group>"; };
 		4491659C355BA426C58890F1 /* jssip.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "jssip.min.js"; sourceTree = "<group>"; };
+		F6E5D4C3B2A1908172635445 /* aipbx-sip-core.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "aipbx-sip-core.js"; sourceTree = "<group>"; };
 		24C821D2FAF60C587288A293 /* phone_engine.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "phone_engine.html"; sourceTree = "<group>"; };
 		4D1C2CD162DFFB36E10BF93D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		F86C715CB8B8ACFC228FE6CF /* az */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = az; path = az.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -334,6 +336,7 @@
 			isa = PBXGroup;
 			children = (
 				4491659C355BA426C58890F1 /* jssip.min.js */,
+				F6E5D4C3B2A1908172635445 /* aipbx-sip-core.js */,
 				24C821D2FAF60C587288A293 /* phone_engine.html */,
 				4D1C2CD162DFFB36E10BF93D /* Assets.xcassets */,
 				535DAC8882659EA922843FD3 /* Localizable.strings */,
@@ -487,6 +490,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				45C65401C80450FEDFADDCBE /* jssip.min.js in Resources */,
+				A1B2C3D4E5F60718293A4B5C /* aipbx-sip-core.js in Resources */,
 				C3765F5C7E2A5B48980BA084 /* phone_engine.html in Resources */,
 				ACDDFBD22F87453F4F07CCA2 /* Assets.xcassets in Resources */,
 				71A77A0DAD7052447F3584DC /* Localizable.strings in Resources */,
@@ -593,7 +597,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AiPBX/Resources/Info.plist;
@@ -602,7 +606,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.50.37;
+				MARKETING_VERSION = 1.50.38;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mhrgl.AiPBX;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -617,7 +621,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AiPBX/Resources/Info.plist;
@@ -626,7 +630,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.50.37;
+				MARKETING_VERSION = 1.50.38;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mhrgl.AiPBX;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

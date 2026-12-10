@@ -22,7 +22,7 @@ public final class ChatNotifications {
         let reply = UNTextInputNotificationAction(
             identifier: Self.replyActionId,
             title: L("Reply"),
-            options: [],
+            options: [.authenticationRequired],
             textInputButtonTitle: L("Reply"),
             textInputPlaceholder: L("Message")
         )

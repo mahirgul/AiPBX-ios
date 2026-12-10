@@ -244,7 +244,7 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     }
 
     public func provider(_ provider: CXProvider, perform action: CXPlayDTMFCallAction) {
-        AppLogManager.shared.info("CallKit", "User sent DTMF via CallKit: \(action.digits)")
+        AppLogManager.shared.info("CallKit", "User sent DTMF via CallKit")
         onPlayDTMF?(action.digits)
         action.fulfill()
     }

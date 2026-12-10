@@ -10,6 +10,25 @@ public struct ChatMessageBubbleView: View {
     /// Set when an image in the bubble is tapped.
     public let onImageTap: ((URL) -> Void)?
 
+    @State private var thumbnailImage: UIImage? = nil
+    @State private var loadedThumbnailUrl: URL? = nil
+    @State private var thumbnailFailed: Bool = false
+    @State private var isDownloadingFile: Bool = false
+    @State private var sharedAttachmentItem: SharedAttachmentItem? = nil
+    @State private var activeAttachmentDir: URL? = nil
+    @State private var downloadError: String? = nil
+    @State private var fallbackPreviewItem: PreviewUrlItem? = nil
+
+    private struct SharedAttachmentItem: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
+    private struct PreviewUrlItem: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
     public init(message: ChatMessage, isGroup: Bool = false, onDelete: (() -> Void)? = nil, onImageTap: ((URL) -> Void)? = nil) {
         self.message = message
         self.isGroup = isGroup
@@ -33,12 +52,7 @@ public struct ChatMessageBubbleView: View {
 
     private var attachmentFullUrl: URL? {
         guard let raw = message.attachmentUrl, !raw.isEmpty else { return nil }
-        if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
-            return URL(string: raw)
-        }
-        let cleanBase = appState.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
-        let cleanPath = raw.hasPrefix("/") ? raw : "/\(raw)"
-        return URL(string: cleanBase + cleanPath)
+        return ApiClient.shared.pinnedMediaUrl(from: raw, baseUrl: appState.baseUrl)
     }
 
     public var body: some View {
@@ -78,32 +92,38 @@ public struct ChatMessageBubbleView: View {
                                 .italic()
                                 .foregroundColor(.secondary)
                         } else {
-                            if message.msgType == "image", let url = attachmentFullUrl {
-                                AsyncImage(url: url) { phase in
-                                    switch phase {
-                                    case .success(let image):
-                                        image
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(maxWidth: 220, maxHeight: 220)
-                                            .cornerRadius(10)
-                                            .onTapGesture {
-                                                if let onImageTap = onImageTap {
-                                                    onImageTap(url)
-                                                } else {
-                                                    UIApplication.shared.open(url)
+                            if message.msgType == "image" {
+                                if let url = attachmentFullUrl {
+                                    Group {
+                                        if let uiImage = thumbnailImage {
+                                            Image(uiImage: uiImage)
+                                                .resizable()
+                                                .scaledToFit()
+                                                .frame(maxWidth: 220, maxHeight: 220)
+                                                .cornerRadius(10)
+                                                .onTapGesture {
+                                                    if let onImageTap = onImageTap {
+                                                        onImageTap(url)
+                                                    } else {
+                                                        fallbackPreviewItem = PreviewUrlItem(url: url)
+                                                    }
                                                 }
-                                            }
-                                    case .failure:
-                                        Text(L("Could not load the photo"))
-                                            .font(.caption)
-                                            .foregroundColor(isMe ? .white.opacity(0.8) : .secondary)
-                                    case .empty:
-                                        ProgressView()
-                                            .frame(width: 120, height: 80)
-                                    @unknown default:
-                                        EmptyView()
+                                        } else if thumbnailFailed {
+                                            Text(L("Could not load the photo"))
+                                                .font(.caption)
+                                                .foregroundColor(isMe ? .white.opacity(0.8) : .secondary)
+                                        } else {
+                                            ProgressView()
+                                                .frame(width: 120, height: 80)
+                                        }
                                     }
+                                    .task(id: url) {
+                                        await loadThumbnail(url: url)
+                                    }
+                                } else {
+                                    Text(L("Could not load the photo"))
+                                        .font(.caption)
+                                        .foregroundColor(isMe ? .white.opacity(0.8) : .secondary)
                                 }
                             }
 
@@ -117,12 +137,17 @@ public struct ChatMessageBubbleView: View {
                         // Attachment preview if present
                         if !isDeleted, let fileName = message.fileName, message.msgType != "image" {
                             Button(action: {
-                                if let url = attachmentFullUrl {
-                                    UIApplication.shared.open(url)
+                                Task {
+                                    await downloadAndShareAttachment(fileName: fileName)
                                 }
                             }) {
                                 HStack(spacing: 6) {
-                                    Image(systemName: "doc.fill")
+                                    if isDownloadingFile {
+                                        ProgressView()
+                                            .scaleEffect(0.7)
+                                    } else {
+                                        Image(systemName: "doc.fill")
+                                    }
                                     Text(fileName)
                                         .font(.caption)
                                         .lineLimit(1)
@@ -131,6 +156,7 @@ public struct ChatMessageBubbleView: View {
                                 .padding(.top, 2)
                             }
                             .buttonStyle(PlainButtonStyle())
+                            .disabled(isDownloadingFile || attachmentFullUrl == nil)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -149,7 +175,93 @@ public struct ChatMessageBubbleView: View {
                 if !isMe { Spacer(minLength: 50) }
             }
             .padding(.vertical, 2)
+            .sheet(item: $sharedAttachmentItem, onDismiss: {
+                if let dir = activeAttachmentDir {
+                    activeAttachmentDir = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        try? FileManager.default.removeItem(at: dir)
+                    }
+                }
+            }) { item in
+                ShareSheet(activityItems: [item.url])
+            }
+            .fullScreenCover(item: $fallbackPreviewItem) { item in
+                ImageViewerOverlay(imageUrl: item.url, onDismiss: {
+                    fallbackPreviewItem = nil
+                })
+            }
+            .alert(L("Error"), isPresented: Binding(
+                get: { downloadError != nil },
+                set: { if !$0 { downloadError = nil } }
+            )) {
+                Button(L("OK"), role: .cancel) {}
+            } message: {
+                Text(downloadError ?? "")
+            }
         }
+    }
+
+    @MainActor
+    private func loadThumbnail(url: URL) async {
+        guard loadedThumbnailUrl != url else { return }
+        thumbnailImage = nil
+        thumbnailFailed = false
+        do {
+            let data = try await ApiClient.shared.fetchMediaData(
+                from: url.absoluteString,
+                baseUrl: appState.baseUrl,
+                token: appState.token
+            )
+            if let uiImage = UIImage(data: data) {
+                thumbnailImage = uiImage
+                loadedThumbnailUrl = url
+            } else {
+                thumbnailFailed = true
+            }
+        } catch is CancellationError {
+            // Keep loading state when SwiftUI cancels an off-screen cell task.
+        } catch {
+            thumbnailFailed = true
+        }
+    }
+
+    @MainActor
+    private func downloadAndShareAttachment(fileName: String) async {
+        guard !isDownloadingFile, let url = attachmentFullUrl else { return }
+        isDownloadingFile = true
+        defer { isDownloadingFile = false }
+
+        do {
+            let data = try await ApiClient.shared.fetchMediaData(
+                from: url.absoluteString,
+                baseUrl: appState.baseUrl,
+                token: appState.token
+            )
+            let safeName = sanitizedAttachmentFileName(fileName)
+            let baseDir = FileManager.default.temporaryDirectory.appendingPathComponent("aipbx-attachments", isDirectory: true)
+            let itemDir = baseDir.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: itemDir, withIntermediateDirectories: true)
+            let destUrl = itemDir.appendingPathComponent(safeName)
+            guard destUrl.standardizedFileURL.path.hasPrefix(itemDir.standardizedFileURL.path + "/") else {
+                throw ApiError.custom(L("Could not read the file."))
+            }
+            try data.write(to: destUrl, options: .atomic)
+            activeAttachmentDir = itemDir
+            sharedAttachmentItem = SharedAttachmentItem(url: destUrl)
+        } catch is CancellationError {
+            return
+        } catch {
+            downloadError = error.localizedDescription
+        }
+    }
+
+    private func sanitizedAttachmentFileName(_ rawName: String) -> String {
+        let leaf = (rawName as NSString).lastPathComponent
+        let forbidden = CharacterSet(charactersIn: "/\\:\0")
+        let cleaned = leaf.components(separatedBy: forbidden)
+            .joined(separator: "_")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". \t\r\n"))
+        return (cleaned.isEmpty || cleaned == "." || cleaned == "..") ? "attachment" : cleaned
     }
 
     private func formatTime(_ rawDate: String) -> String {
