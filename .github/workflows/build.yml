@@ -60,6 +60,20 @@ jobs:
         run: |
           xcodegen generate
 
+      - name: Run iOS Unit Tests
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next((dev['udid'] for r in sorted(d, reverse=True) for dev in d[r] if dev.get('isAvailable')), ''))")
+          test -n "$SIM_ID"
+          xcodebuild test \
+            -project AiPBX.xcodeproj \
+            -scheme AiPBX \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -configuration Debug \
+            -derivedDataPath build/DerivedDataTests \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
       - name: Build for iOS Simulator (Universal Release)
         run: |
           xcodebuild clean build \

@@ -37,3 +37,20 @@ targets:
       - sdk: PushKit.framework
       - sdk: Contacts.framework
       - sdk: PhotosUI.framework
+    scheme:
+      testTargets:
+        - AiPBXTests
+  AiPBXTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: AiPBXTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mhrgl.AiPBXTests
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: AiPBX
