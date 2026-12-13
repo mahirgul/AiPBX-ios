@@ -1,0 +1,62 @@
+name: iOS Unit Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Run AiPBXTests (iOS Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Inspect Xcode and Simulator Runtimes
+        run: |
+          if [ -d "/Applications/Xcode.app" ]; then
+            sudo xcode-select -s /Applications/Xcode.app
+          fi
+          xcodebuild -version
+          xcrun simctl list runtimes || true
+
+      - name: Verify SIP WebRTC engine resources
+        run: |
+          test -f AiPBX/Resources/aipbx-sip-core.js
+          test -f AiPBX/Resources/phone_engine.html
+          node --check AiPBX/Resources/aipbx-sip-core.js
+          grep -q "aipbx-sip-core.js" AiPBX/Resources/phone_engine.html
+
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Run Xcode Unit Tests (AiPBXTests)
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next((dev['udid'] for r in sorted(d, reverse=True) for dev in d[r] if dev.get('isAvailable')), ''))")
+          test -n "$SIM_ID"
+          xcodebuild test \
+            -project AiPBX.xcodeproj \
+            -scheme AiPBX \
+            -only-testing:AiPBXTests \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -configuration Debug \
+            -derivedDataPath build/DerivedDataTests \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
