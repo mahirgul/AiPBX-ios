@@ -402,6 +402,8 @@ public struct FeatureSettings: Codable {
     public var cfNoAnswerTimeout: Int?
     public var allowedPhoneMode: String?
     public var video: VideoSettings?
+    public var chatCalls: Bool?
+    public var chatDeleteWindowMinutes: Int?
 
     enum CodingKeys: String, CodingKey {
         case extensionNumber = "extension"
@@ -412,6 +414,8 @@ public struct FeatureSettings: Codable {
         case cfNoAnswerTimeout = "cf_noanswer_timeout"
         case allowedPhoneMode = "allowed_phone_mode"
         case video
+        case chatCalls = "chat_calls"
+        case chatDeleteWindowMinutes = "chat_delete_window_minutes"
     }
 }
 
@@ -535,6 +539,29 @@ public struct ChatMessage: Codable, Identifiable, Hashable {
         return msgType.lowercased() == "system"
     }
 
+    public var systemMetaDict: [String: Any]? {
+        guard let raw = systemMeta, let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        return obj
+    }
+
+    public var systemCallId: Int64? {
+        guard let meta = systemMetaDict else { return nil }
+        if let n = meta["call_id"] as? Int64 { return n }
+        if let n = meta["call_id"] as? Int { return Int64(n) }
+        if let n = meta["call_id"] as? NSNumber { return n.int64Value }
+        return nil
+    }
+
+    public var systemCallIsVideo: Bool {
+        guard let meta = systemMetaDict else { return false }
+        if let b = meta["video"] as? Bool { return b }
+        if let n = meta["video"] as? Int { return n != 0 }
+        return false
+    }
+
     enum CodingKeys: String, CodingKey {
         case id
         case conversationId = "conversation_id"
@@ -569,6 +596,25 @@ public struct ChatMessage: Codable, Identifiable, Hashable {
 public struct ChatMessageDeletion {
     public let conversationId: Int
     public let messageId: Int64
+}
+
+/// Response from POST /chat/api/conversations/call (group voice/video call start or join).
+public struct ChatCallResponse: Codable {
+    public let success: Bool?
+    public let dial: String?
+    public let room: String?
+    public let video: Bool?
+    public let callId: Int64?
+    public let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case dial
+        case room
+        case video
+        case callId = "call_id"
+        case error
+    }
 }
 
 public struct ChatUploadResponse: Codable {

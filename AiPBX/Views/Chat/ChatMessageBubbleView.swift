@@ -9,6 +9,10 @@ public struct ChatMessageBubbleView: View {
     public let onDelete: (() -> Void)?
     /// Set when an image in the bubble is tapped.
     public let onImageTap: ((URL) -> Void)?
+    /// Set when a group call card's Join button is tapped (callId, isVideo).
+    public let onJoinCall: ((Int64, Bool) -> Void)?
+    /// True when the call referenced by this call_started system event has already ended.
+    public let isCallEnded: Bool
 
     @State private var thumbnailImage: UIImage? = nil
     @State private var loadedThumbnailUrl: URL? = nil
@@ -29,11 +33,20 @@ public struct ChatMessageBubbleView: View {
         let url: URL
     }
 
-    public init(message: ChatMessage, isGroup: Bool = false, onDelete: (() -> Void)? = nil, onImageTap: ((URL) -> Void)? = nil) {
+    public init(
+        message: ChatMessage,
+        isGroup: Bool = false,
+        onDelete: (() -> Void)? = nil,
+        onImageTap: ((URL) -> Void)? = nil,
+        onJoinCall: ((Int64, Bool) -> Void)? = nil,
+        isCallEnded: Bool = false
+    ) {
         self.message = message
         self.isGroup = isGroup
         self.onDelete = onDelete
         self.onImageTap = onImageTap
+        self.onJoinCall = onJoinCall
+        self.isCallEnded = isCallEnded
     }
 
     private var isDeleted: Bool {
@@ -57,19 +70,50 @@ public struct ChatMessageBubbleView: View {
 
     public var body: some View {
         if message.isSystem {
-            // System Notification Bubble
-            HStack {
-                Spacer()
-                Text(message.message ?? "")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+            if message.systemEvent == "call_started", let callId = message.systemCallId {
+                let isVideo = message.systemCallIsVideo
+                HStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image(systemName: isVideo ? "video.fill" : "phone.fill")
+                            .foregroundColor(isCallEnded ? .secondary : .green)
+                        Text(message.message ?? (isVideo ? L("Group video call started") : L("Group voice call started")))
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(.primary)
+                        if !isCallEnded, let onJoin = onJoinCall {
+                            Button(L("Join")) {
+                                onJoin(callId, isVideo)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.green)
+                            .foregroundColor(.white)
+                            .cornerRadius(10)
+                        }
+                    }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 8)
                     .background(Color(.systemGray5))
-                    .cornerRadius(12)
-                Spacer()
+                    .cornerRadius(14)
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+            } else {
+                // System Notification Bubble
+                HStack {
+                    Spacer()
+                    Text(message.message ?? "")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(12)
+                    Spacer()
+                }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
         } else {
             // Normal Chat Message Bubble
             HStack {

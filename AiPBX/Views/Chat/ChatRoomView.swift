@@ -37,7 +37,11 @@ public struct ChatRoomView: View {
                                     withAnimation(.easeInOut(duration: 0.2)) {
                                         previewImageUrl = url
                                     }
-                                }
+                                },
+                                onJoinCall: conversation.isGroup ? { callId, isVideo in
+                                    startOrJoinGroupCall(video: isVideo, joinCallId: callId)
+                                } : nil,
+                                isCallEnded: msg.systemCallId.map { endedCallIds.contains($0) } ?? false
                             )
                             .id(msg.id)
                         }
@@ -258,11 +262,52 @@ public struct ChatRoomView: View {
         }
     }
 
+    private var endedCallIds: Set<Int64> {
+        var ids = Set<Int64>()
+        for m in messages where m.isSystem && m.systemEvent == "call_ended" {
+            if let cid = m.systemCallId {
+                ids.insert(cid)
+            }
+        }
+        return ids
+    }
+
     @ViewBuilder
     private var groupDetailsButton: some View {
         if conversation.isGroup {
-            Button(action: { showGroupDetails = true }) {
-                Image(systemName: "info.circle")
+            HStack(spacing: 14) {
+                Button(action: { startOrJoinGroupCall(video: false, joinCallId: nil) }) {
+                    Image(systemName: "phone.fill")
+                }
+                .accessibilityLabel(L("Start group voice call"))
+                Button(action: { startOrJoinGroupCall(video: true, joinCallId: nil) }) {
+                    Image(systemName: "video.fill")
+                }
+                .accessibilityLabel(L("Start group video call"))
+                Button(action: { showGroupDetails = true }) {
+                    Image(systemName: "info.circle")
+                }
+            }
+        }
+    }
+
+    private func startOrJoinGroupCall(video: Bool, joinCallId: Int64?) {
+        guard let token = appState.token else { return }
+        let baseUrl = appState.baseUrl
+        Task { @MainActor in
+            do {
+                let res = try await ApiClient.shared.startOrJoinChatCall(
+                    baseUrl: baseUrl,
+                    token: token,
+                    conversationId: conversation.id,
+                    video: video,
+                    joinCallId: joinCallId
+                )
+                if let dial = res.dial, !dial.isEmpty {
+                    appState.makeCall(to: dial, withVideo: res.video ?? video)
+                }
+            } catch {
+                deleteError = error.localizedDescription
             }
         }
     }

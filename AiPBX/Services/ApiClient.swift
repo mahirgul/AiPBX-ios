@@ -1043,6 +1043,44 @@ public final class ApiClient {
         throw ApiError.custom(L("Could not delete the message (HTTP %@)", "\(status)"))
     }
 
+    /// Starts or joins a group chat voice/video conference call (POST /chat/api/conversations/call).
+    public func startOrJoinChatCall(
+        baseUrl: String,
+        token: String,
+        conversationId: Int,
+        video: Bool = false,
+        joinCallId: Int64? = nil
+    ) async throws -> ChatCallResponse {
+        let base = cleanUrl(baseUrl)
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/conversations/call") else {
+            throw ApiError.invalidUrl
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+
+        var body: [String: Any] = ["conversation_id": conversationId]
+        if let callId = joinCallId, callId > 0 {
+            body["action"] = "join"
+            body["call_id"] = callId
+        } else {
+            body["action"] = "start"
+            body["video"] = video
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 500
+        let decoded = try? JSONDecoder().decode(ChatCallResponse.self, from: data)
+        if (200...299).contains(status), let res = decoded, let dial = res.dial, !dial.isEmpty {
+            return res
+        }
+        let msg = decoded?.error ?? L("Could not start group call (HTTP %@)", "\(status)")
+        throw ApiError.custom(msg)
+    }
+
     // MARK: - Session refresh & push registration
 
     /// Exchanges a stored bearer token for a fresh sign-in package (new token,
