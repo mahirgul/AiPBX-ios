@@ -11,12 +11,13 @@ concurrency:
   group: ios-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   unit-tests:
     name: Run AiPBXTests (iOS Simulator)
+    permissions:
+      contents: read
     runs-on: macos-latest
     timeout-minutes: 20
 

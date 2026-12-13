@@ -15,12 +15,17 @@ on:
   release:
     types: [ published ]
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: Build iOS App
+    permissions:
+      contents: read
     runs-on: macos-15
     timeout-minutes: 30
 
