@@ -211,3 +211,7 @@
 "✓ Settings saved" = "✓ Inställningarna har sparats";
 "✗ Could not reach the server" = "✗ Kunde inte nå servern";
 "🚫 This message was deleted" = "🚫 Det här meddelandet har raderats";
+
+"Microphone Access Required" = "Mikrofonåtkomst krävs";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "AiPBX behöver mikrofonåtkomst för att ringa och ta emot samtal. Aktivera Mikrofon i iOS-inställningar.";
+"Open Settings" = "Öppna Inställningar";

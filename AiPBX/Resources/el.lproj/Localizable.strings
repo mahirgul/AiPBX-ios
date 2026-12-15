@@ -211,3 +211,7 @@
 "✓ Settings saved" = "✓ Οι ρυθμίσεις αποθηκεύτηκαν";
 "✗ Could not reach the server" = "✗ Δεν ήταν δυνατή η πρόσβαση στον διακομιστή";
 "🚫 This message was deleted" = "🚫 Αυτό το μήνυμα διαγράφηκε";
+
+"Microphone Access Required" = "Απαιτείται πρόσβαση στο μικρόφωνο";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "Το AiPBX χρειάζεται πρόσβαση στο μικρόφωνο για κλήσεις. Ενεργοποιήστε το Μικρόφωνο στις Ρυθμίσεις iOS.";
+"Open Settings" = "Άνοιγμα Ρυθμίσεων";

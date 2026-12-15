@@ -211,3 +211,7 @@
 "✓ Settings saved" = "✓ Beállítások mentve";
 "✗ Could not reach the server" = "✗ A szerver nem érhető el";
 "🚫 This message was deleted" = "🚫 Ezt az üzenetet törölték";
+
+"Microphone Access Required" = "Mikrofon hozzáférés szükséges";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "Az AiPBX-nek mikrofon hozzáférésre van szüksége hívások indításához és fogadásához. Engedélyezze a Mikrofont az iOS Beállításokban.";
+"Open Settings" = "Beállítások megnyitása";

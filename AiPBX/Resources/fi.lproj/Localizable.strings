@@ -211,3 +211,7 @@
 "✓ Settings saved" = "✓ Asetukset tallennettu";
 "✗ Could not reach the server" = "✗ Palvelimeen ei saatu yhteyttä";
 "🚫 This message was deleted" = "🚫 Tämä viesti on poistettu";
+
+"Microphone Access Required" = "Mikrofonin käyttöoikeus vaaditaan";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "AiPBX tarvitsee mikrofonin käyttöoikeuden puheluiden soittamiseen ja vastaanottamiseen. Ota mikrofoni käyttöön iOS-asetuksissa.";
+"Open Settings" = "Avaa asetukset";

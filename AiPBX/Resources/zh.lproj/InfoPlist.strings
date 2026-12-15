@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "需要麦克风权限以进行 PBX 通话和语音交谈。";
+"NSCameraUsageDescription" = "需要相机权限以扫描 PBX 二维码登录并在聊天中发送照片。";
+"NSPhotoLibraryUsageDescription" = "需要相册权限以在聊天中分享照片和文件。";
+"NSContactsUsageDescription" = "需要通讯录权限以在应用中列出并呼叫您的手机联系人。";

@@ -211,3 +211,7 @@
 "✓ Settings saved" = "✓ Postavke spremljene";
 "✗ Could not reach the server" = "✗ Poslužitelj nije dostupan";
 "🚫 This message was deleted" = "🚫 Ova poruka je izbrisana";
+
+"Microphone Access Required" = "Potreban pristup mikrofonu";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "AiPBX treba pristup mikrofonu za upućivanje i primanje poziva. Omogućite Mikrofon u iOS postavkama.";
+"Open Settings" = "Otvori postavke";

@@ -211,3 +211,7 @@
 "✓ Settings saved" = "✓ Ustawienia zapisane";
 "✗ Could not reach the server" = "✗ Nie można połączyć się z serwerem";
 "🚫 This message was deleted" = "🚫 Ta wiadomość została usunięta";
+
+"Microphone Access Required" = "Wymagany dostęp do mikrofonu";
+"AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "AiPBX wymaga dostępu do mikrofonu, aby wykonywać i odbierać połączenia. Włącz Mikrofon w Ustawieniach iOS.";
+"Open Settings" = "Otwórz Ustawienia";
