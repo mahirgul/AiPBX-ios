@@ -2,7 +2,7 @@ name: iOS Build & Package
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, next ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
