@@ -215,3 +215,10 @@
 "Microphone Access Required" = "Acesso ao microfone necessário";
 "AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "O AiPBX precisa de acesso ao microfone para fazer e receber chamadas. Ative o Microfone nas Definições do iOS.";
 "Open Settings" = "Abrir Definições";
+
+"Could not start group call (HTTP %@)" = "Não foi possível iniciar a chamada em grupo (HTTP %@)";
+"Group video call started" = "Videochamada em grupo iniciada";
+"Group voice call started" = "Chamada de voz em grupo iniciada";
+"Join" = "Entrar";
+"Start group video call" = "Iniciar videochamada em grupo";
+"Start group voice call" = "Iniciar chamada de voz em grupo";

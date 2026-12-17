@@ -215,3 +215,10 @@
 "Microphone Access Required" = "Mikrofon icazəsi tələb olunur";
 "AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "AiPBX zəng etmək və cavablandırmaq üçün mikrofon icazəsinə ehtiyac duyur. iOS Ayarlarında Mikrofonu aktiv edin.";
 "Open Settings" = "Ayarları aç";
+
+"Could not start group call (HTTP %@)" = "Qrup zəngi başladıla bilmədi (HTTP %@)";
+"Group video call started" = "Qrup video zəngi başladı";
+"Group voice call started" = "Qrup səsli zəngi başladı";
+"Join" = "Qoşul";
+"Start group video call" = "Qrup video zəngi başlat";
+"Start group voice call" = "Qrup səsli zəngi başlat";

@@ -17,6 +17,7 @@ public struct ChatRoomView: View {
     @State private var showFileImporter: Bool = false
     @State private var isUploading: Bool = false
     @State private var previewImageUrl: URL? = nil
+    @State private var isStartingGroupCall: Bool = false
 
     public init(conversation: ChatConversation) {
         self.conversation = conversation
@@ -38,8 +39,8 @@ public struct ChatRoomView: View {
                                         previewImageUrl = url
                                     }
                                 },
-                                onJoinCall: conversation.isGroup ? { callId, isVideo in
-                                    startOrJoinGroupCall(video: isVideo, joinCallId: callId)
+                                onJoinCall: (conversation.isGroup && appState.isChatCallsEnabled) ? { callId, isVideo in
+                                    startOrJoinGroupCall(video: isVideo && appState.isVideoCallsEnabled, joinCallId: callId)
                                 } : nil,
                                 isCallEnded: msg.systemCallId.map { endedCallIds.contains($0) } ?? false
                             )
@@ -272,18 +273,28 @@ public struct ChatRoomView: View {
         return ids
     }
 
+    private var isInCall: Bool {
+        appState.callStatus != .idle && appState.callStatus != .ended
+    }
+
     @ViewBuilder
     private var groupDetailsButton: some View {
         if conversation.isGroup {
             HStack(spacing: 14) {
-                Button(action: { startOrJoinGroupCall(video: false, joinCallId: nil) }) {
-                    Image(systemName: "phone.fill")
+                if appState.isChatCallsEnabled {
+                    Button(action: { startOrJoinGroupCall(video: false, joinCallId: nil) }) {
+                        Image(systemName: "phone.fill")
+                    }
+                    .disabled(isStartingGroupCall || isInCall)
+                    .accessibilityLabel(L("Start group voice call"))
+                    if appState.isVideoCallsEnabled {
+                        Button(action: { startOrJoinGroupCall(video: true, joinCallId: nil) }) {
+                            Image(systemName: "video.fill")
+                        }
+                        .disabled(isStartingGroupCall || isInCall)
+                        .accessibilityLabel(L("Start group video call"))
+                    }
                 }
-                .accessibilityLabel(L("Start group voice call"))
-                Button(action: { startOrJoinGroupCall(video: true, joinCallId: nil) }) {
-                    Image(systemName: "video.fill")
-                }
-                .accessibilityLabel(L("Start group video call"))
                 Button(action: { showGroupDetails = true }) {
                     Image(systemName: "info.circle")
                 }
@@ -292,19 +303,25 @@ public struct ChatRoomView: View {
     }
 
     private func startOrJoinGroupCall(video: Bool, joinCallId: Int64?) {
-        guard let token = appState.token else { return }
+        guard appState.isChatCallsEnabled,
+              !isStartingGroupCall,
+              !isInCall,
+              let token = appState.token else { return }
+        let wantVideo = video && appState.isVideoCallsEnabled
         let baseUrl = appState.baseUrl
+        isStartingGroupCall = true
         Task { @MainActor in
+            defer { isStartingGroupCall = false }
             do {
                 let res = try await ApiClient.shared.startOrJoinChatCall(
                     baseUrl: baseUrl,
                     token: token,
                     conversationId: conversation.id,
-                    video: video,
+                    video: wantVideo,
                     joinCallId: joinCallId
                 )
-                if let dial = res.dial, !dial.isEmpty {
-                    appState.makeCall(to: dial, withVideo: res.video ?? video)
+                if let call = res.call, let dial = call.dial, !dial.isEmpty {
+                    appState.makeCall(to: dial, withVideo: call.video && appState.isVideoCallsEnabled)
                 }
             } catch {
                 deleteError = error.localizedDescription

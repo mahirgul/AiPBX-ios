@@ -96,4 +96,85 @@ final class AiPBXCoreTests: XCTestCase {
         XCTAssertEqual(decoded.user?.displayName, "Mahir Test")
         XCTAssertEqual(decoded.sip?.wsUrl, "wss://pbx.example.com:8089/ws")
     }
+
+    func testChatCallResponseDecodesNestedCallContract() throws {
+        let json = """
+        {
+          "success": true,
+          "created": true,
+          "call": {
+            "id": 34,
+            "conversation_id": 12,
+            "video": true,
+            "started_by": "1001",
+            "dial": "cc123456789012"
+          }
+        }
+        """.data(using: .utf8)!
+
+        let decoded = try JSONDecoder().decode(ChatCallResponse.self, from: json)
+        XCTAssertEqual(decoded.success, true)
+        XCTAssertEqual(decoded.created, true)
+        XCTAssertEqual(decoded.call?.id, 34)
+        XCTAssertEqual(decoded.call?.conversationId, 12)
+        XCTAssertEqual(decoded.call?.video, true)
+        XCTAssertEqual(decoded.call?.startedBy, "1001")
+        XCTAssertEqual(decoded.call?.dial, "cc123456789012")
+        XCTAssertEqual(decoded.dial, "cc123456789012")
+        XCTAssertEqual(decoded.video, true)
+        XCTAssertEqual(decoded.callId, 34)
+    }
+
+    func testChatMessageSystemCallMetaParsesStringAndNumericValues() throws {
+        let stringMetaJson = #"""
+        {
+          "id": 100,
+          "conversation_id": 12,
+          "sender_ext": "1001",
+          "sender_name": "Alice",
+          "msg_type": "system",
+          "message": "started a video call",
+          "created_at": "2026-12-17 12:00:00",
+          "system_event": "call_started",
+          "system_meta": "{\"call_id\":\"42\",\"video\":\"1\",\"actor\":\"1001\"}"
+        }
+        """#.data(using: .utf8)!
+        let stringMsg = try JSONDecoder().decode(ChatMessage.self, from: stringMetaJson)
+        XCTAssertEqual(stringMsg.systemCallId, 42)
+        XCTAssertTrue(stringMsg.systemCallIsVideo)
+
+        let yesMetaJson = #"""
+        {
+          "id": 101,
+          "conversation_id": 12,
+          "sender_ext": "1001",
+          "sender_name": "Alice",
+          "msg_type": "system",
+          "message": "started a video call",
+          "created_at": "2026-12-17 12:00:01",
+          "system_event": "call_started",
+          "system_meta": "{\"call_id\":\"43\",\"video\":\"TRUE\"}"
+        }
+        """#.data(using: .utf8)!
+        let yesMsg = try JSONDecoder().decode(ChatMessage.self, from: yesMetaJson)
+        XCTAssertEqual(yesMsg.systemCallId, 43)
+        XCTAssertTrue(yesMsg.systemCallIsVideo)
+
+        let voiceMetaJson = #"""
+        {
+          "id": 102,
+          "conversation_id": 12,
+          "sender_ext": "1001",
+          "sender_name": "Alice",
+          "msg_type": "system",
+          "message": "started a voice call",
+          "created_at": "2026-12-17 12:00:02",
+          "system_event": "call_started",
+          "system_meta": "{\"call_id\":44,\"video\":\"0\"}"
+        }
+        """#.data(using: .utf8)!
+        let voiceMsg = try JSONDecoder().decode(ChatMessage.self, from: voiceMetaJson)
+        XCTAssertEqual(voiceMsg.systemCallId, 44)
+        XCTAssertFalse(voiceMsg.systemCallIsVideo)
+    }
 }

@@ -215,3 +215,10 @@
 "Microphone Access Required" = "Mikrofon hozzáférés szükséges";
 "AiPBX needs microphone access to make and receive calls. Enable Microphone in iOS Settings." = "Az AiPBX-nek mikrofon hozzáférésre van szüksége hívások indításához és fogadásához. Engedélyezze a Mikrofont az iOS Beállításokban.";
 "Open Settings" = "Beállítások megnyitása";
+
+"Could not start group call (HTTP %@)" = "A csoportos hívást nem sikerült elindítani (HTTP %@)";
+"Group video call started" = "Csoportos videóhívás elindult";
+"Group voice call started" = "Csoportos hanghívás elindult";
+"Join" = "Csatlakozás";
+"Start group video call" = "Csoportos videóhívás indítása";
+"Start group voice call" = "Csoportos hanghívás indítása";

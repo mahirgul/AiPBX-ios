@@ -532,6 +532,10 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         return features?.video?.enabled ?? false
     }
 
+    public var isChatCallsEnabled: Bool {
+        return features?.chatCalls ?? false
+    }
+
     public func makeCall(to target: String, withVideo: Bool = false) {
         guard !target.isEmpty else { return }
         applyPendingSipRegistration()

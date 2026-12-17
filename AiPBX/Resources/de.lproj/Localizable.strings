@@ -214,3 +214,10 @@
 "✓ Settings saved" = "✓ Einstellungen gespeichert";
 "✗ Could not reach the server" = "✗ Server nicht erreichbar";
 "🚫 This message was deleted" = "🚫 Diese Nachricht wurde gelöscht";
+
+"Could not start group call (HTTP %@)" = "Der Gruppenanruf konnte nicht gestartet werden (HTTP %@)";
+"Group video call started" = "Gruppenvideoanruf gestartet";
+"Group voice call started" = "Gruppensprachruf gestartet";
+"Join" = "Beitreten";
+"Start group video call" = "Gruppenvideoanruf starten";
+"Start group voice call" = "Gruppensprachruf starten";

@@ -1074,7 +1074,10 @@ public final class ApiClient {
         let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 500
         let decoded = try? JSONDecoder().decode(ChatCallResponse.self, from: data)
-        if (200...299).contains(status), let res = decoded, let dial = res.dial, !dial.isEmpty {
+        if (200...299).contains(status),
+           let res = decoded,
+           res.success != false,
+           let dial = res.call?.dial, !dial.isEmpty {
             return res
         }
         let msg = decoded?.error ?? L("Could not start group call (HTTP %@)", "\(status)")

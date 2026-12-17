@@ -214,3 +214,10 @@
 "✓ Settings saved" = "✓ 设置已保存";
 "✗ Could not reach the server" = "✗ 无法连接到服务器";
 "🚫 This message was deleted" = "🚫 此消息已删除";
+
+"Could not start group call (HTTP %@)" = "无法发起群组通话 (HTTP %@)";
+"Group video call started" = "群组视频通话已开始";
+"Group voice call started" = "群组语音通话已开始";
+"Join" = "加入";
+"Start group video call" = "发起群组视频通话";
+"Start group voice call" = "发起群组语音通话";

@@ -548,17 +548,29 @@ public struct ChatMessage: Codable, Identifiable, Hashable {
     }
 
     public var systemCallId: Int64? {
-        guard let meta = systemMetaDict else { return nil }
-        if let n = meta["call_id"] as? Int64 { return n }
-        if let n = meta["call_id"] as? Int { return Int64(n) }
-        if let n = meta["call_id"] as? NSNumber { return n.int64Value }
+        guard let meta = systemMetaDict, let raw = meta["call_id"] else { return nil }
+        if let s = raw as? String {
+            return Int64(s.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let n = raw as? Int64 { return n }
+        if let n = raw as? Int { return Int64(n) }
+        if let n = raw as? NSNumber { return n.int64Value }
         return nil
     }
 
     public var systemCallIsVideo: Bool {
-        guard let meta = systemMetaDict else { return false }
-        if let b = meta["video"] as? Bool { return b }
-        if let n = meta["video"] as? Int { return n != 0 }
+        guard let meta = systemMetaDict, let raw = meta["video"] else { return false }
+        if let s = raw as? String {
+            switch s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes":
+                return true
+            default:
+                return false
+            }
+        }
+        if let b = raw as? Bool { return b }
+        if let n = raw as? Int { return n != 0 }
+        if let n = raw as? NSNumber { return n.intValue != 0 }
         return false
     }
 
@@ -598,23 +610,33 @@ public struct ChatMessageDeletion {
     public let messageId: Int64
 }
 
+/// Nested `call` object from POST /chat/api/conversations/call.
+public struct ChatCallInfo: Codable {
+    public let id: Int64
+    public let conversationId: Int
+    public let video: Bool
+    public let startedBy: String?
+    public let dial: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case conversationId = "conversation_id"
+        case video
+        case startedBy = "started_by"
+        case dial
+    }
+}
+
 /// Response from POST /chat/api/conversations/call (group voice/video call start or join).
 public struct ChatCallResponse: Codable {
     public let success: Bool?
-    public let dial: String?
-    public let room: String?
-    public let video: Bool?
-    public let callId: Int64?
+    public let created: Bool?
+    public let call: ChatCallInfo?
     public let error: String?
 
-    enum CodingKeys: String, CodingKey {
-        case success
-        case dial
-        case room
-        case video
-        case callId = "call_id"
-        case error
-    }
+    public var dial: String? { call?.dial }
+    public var video: Bool? { call?.video }
+    public var callId: Int64? { call?.id }
 }
 
 public struct ChatUploadResponse: Codable {
