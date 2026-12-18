@@ -2,7 +2,7 @@
 
 Tarih: 12 Kasım 2026  
 İncelenen commit: `29c5911` — VERSION: `1.50.35`  
-Durum: Görev 1, 2, 3 ve 5 tamamlandı ve uygulandı.
+Durum: Görev 1, 2, 3, 4 ve 5 tamamlandı ve uygulandı.
 
 İnceleme kaynak kod ve CI yapılandırması üzerinden yapıldı. Aşağıdaki görevler tamamlanıp koda işlendi:
 
@@ -45,10 +45,14 @@ Durum: Görev 1, 2, 3 ve 5 tamamlandı ve uygulandı.
 - `Info.plist` içerisindeki statik `1.0.74` / `74` yerine dinamik `$(MARKETING_VERSION)` ve `$(CURRENT_PROJECT_VERSION)` bağlandı.
 - `generate_project.py` çalıştırılarak `project.pbxproj` güncellendi; her iki üretim yolunun da aynı sürümü üretmesi sağlandı.
 
-## 4. Orta öncelik: Otomatik testleri CI'a ekle (Açık - macOS/Xcode ortamı gerektirir)
+## 4. Orta öncelik: Otomatik testleri CI'a ekle (TAMAMLANDI)
 
-**Mevcut durum:** `project.yml` yalnızca uygulama hedefi tanımlıyor; mevcut CI build/archive alıyor, `xcodebuild test` çalıştırmıyor.
-- XCTest hedefi ve paylaşılan test scheme'i eklenerek macOS runner üzerinde otomatik test adımı yapılandırılmalı.
+İlgili dosyalar:
+- `.github/workflows/ios-tests.yml`
+- `project.yml`
+
+**Yapılanlar:**
+- `macos-latest` üzerinde `xcodegen generate` ve `xcodebuild test -scheme AiPBX -only-testing:AiPBXTests CODE_SIGNING_ALLOWED=NO` çalıştıran otomatik XCTest CI akışı eklendi.
 
 ## 5. Düşük öncelik: Kişiler ve geçmişten görüntülü arama (TAMAMLANDI)
 
