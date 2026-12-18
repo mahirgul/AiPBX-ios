@@ -222,3 +222,18 @@
 "Join" = "Připojit se";
 "Start group video call" = "Zahájit skupinový videohovor";
 "Start group voice call" = "Zahájit skupinový hlasový hovor";
+
+"Agent action failed" = "Akce agenta selhala";
+"Call Center Agent" = "Agent call centra";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Dokončit přihlášení v prohlížeči k ústředně \"%@\"?\n\nPotvrďte pouze tehdy, pokud jste toto přihlášení právě sami zahájili.";
+"Could not get agent status" = "Nepodařilo se získat stav agenta";
+"Logged out" = "Odhlášen";
+"Login Queues" = "Přihlásit do front";
+"Logout Queues" = "Odhlásit z front";
+"No call center queues assigned to this extension." = "K této klapce nejsou přiřazeny žádné fronty.";
+"Paused (%@)" = "Pauza (%@)";
+"Queues" = "Fronty";
+"Select Break Reason" = "Vyberte důvod pauzy";
+"Static" = "Statický";
+"Status" = "Stav";
+"Take Break" = "Pauza";

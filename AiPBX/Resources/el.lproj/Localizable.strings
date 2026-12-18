@@ -222,3 +222,18 @@
 "Join" = "Συμμετοχή";
 "Start group video call" = "Έναρξη ομαδικής βιντεοκλήσης";
 "Start group voice call" = "Έναρξη ομαδικής φωνητικής κλήσης";
+
+"Agent action failed" = "Η ενέργεια εκπροσώπου απέτυχε";
+"Call Center Agent" = "Εκπρόσωπος Κέντρου Κλήσεων";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Ολοκλήρωση σύνδεσης προγράμματος περιήγησης στο PBX \"%@\";\n\nΕπιβεβαιώστε μόνο εάν μόλις ξεκινήσατε αυτή τη σύνδεση εσείς.";
+"Could not get agent status" = "Δεν ήταν δυνατή η λήψη κατάστασης εκπροσώπου";
+"Logged out" = "Αποσυνδεδεμένος";
+"Login Queues" = "Σύνδεση στις ουρές";
+"Logout Queues" = "Αποσύνδεση από ουρές";
+"No call center queues assigned to this extension." = "Δεν έχουν ανατεθεί ουρές κέντρου κλήσεων σε αυτό το εσωτερικό.";
+"Paused (%@)" = "Σε παύση (%@)";
+"Queues" = "Ουρές";
+"Select Break Reason" = "Επιλογή λόγου διαλείμματος";
+"Static" = "Στατικός";
+"Status" = "Κατάσταση";
+"Take Break" = "Διάλειμμα";

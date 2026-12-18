@@ -222,3 +222,18 @@
 "Join" = "Deelnemen";
 "Start group video call" = "Groepsvideogesprek starten";
 "Start group voice call" = "Groepsspraakoproep starten";
+
+"Agent action failed" = "Agentactie mislukt";
+"Call Center Agent" = "Callcenter-agent";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Browseraanmelding bij de \"%@\" PBX voltooien?\n\nBevestig alleen als u deze aanmelding zojuist zelf bent gestart.";
+"Could not get agent status" = "Kon agentstatus niet ophalen";
+"Logged out" = "Uitgelogd";
+"Login Queues" = "Aanmelden bij wachtrijen";
+"Logout Queues" = "Afmelden bij wachtrijen";
+"No call center queues assigned to this extension." = "Geen callcenter-wachtrijen toegewezen aan dit toestel.";
+"Paused (%@)" = "Gepauzeerd (%@)";
+"Queues" = "Wachtrijen";
+"Select Break Reason" = "Selecteer pauzereden";
+"Static" = "Statisch";
+"Status" = "Status";
+"Take Break" = "Pauze nemen";

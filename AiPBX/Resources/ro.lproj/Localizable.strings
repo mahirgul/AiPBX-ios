@@ -222,3 +222,18 @@
 "Join" = "Alătură-te";
 "Start group video call" = "Inițiază apel video de grup";
 "Start group voice call" = "Inițiază apel vocal de grup";
+
+"Agent action failed" = "Acțiunea agentului a eșuat";
+"Call Center Agent" = "Agent call center";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Finalizați autentificarea în browser pentru PBX \"%@\"?\n\nConfirmați doar dacă tocmai ați inițiat dvs. această autentificare.";
+"Could not get agent status" = "Nu s-a putut obține starea agentului";
+"Logged out" = "Deconectat";
+"Login Queues" = "Conectare la cozi";
+"Logout Queues" = "Deconectare de la cozi";
+"No call center queues assigned to this extension." = "Nu există cozi de call center atribuite acestui interior.";
+"Paused (%@)" = "În pauză (%@)";
+"Queues" = "Cozi";
+"Select Break Reason" = "Selectați motivul pauzei";
+"Static" = "Static";
+"Status" = "Stare";
+"Take Break" = "Ia pauză";

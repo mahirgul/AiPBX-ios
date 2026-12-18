@@ -222,3 +222,18 @@
 "Join" = "Pridruži se";
 "Start group video call" = "Pokreni grupni videopoziv";
 "Start group voice call" = "Pokreni grupni glasovni poziv";
+
+"Agent action failed" = "Radnja agenta nije uspjela";
+"Call Center Agent" = "Agent pozivnog centra";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Dovršiti prijavu u pregledniku na \"%@\" PBX?\n\nPotvrdite samo ako ste upravo sami započeli ovu prijavu.";
+"Could not get agent status" = "Nije moguće dohvatiti status agenta";
+"Logged out" = "Odjavljen";
+"Login Queues" = "Prijava u redove";
+"Logout Queues" = "Odjava iz redova";
+"No call center queues assigned to this extension." = "Ovom lokalu nisu dodijeljeni redovi pozivnog centra.";
+"Paused (%@)" = "Na pauzi (%@)";
+"Queues" = "Redovi čekanja";
+"Select Break Reason" = "Odaberi razlog pauze";
+"Static" = "Statički";
+"Status" = "Status";
+"Take Break" = "Uzmi pauzu";

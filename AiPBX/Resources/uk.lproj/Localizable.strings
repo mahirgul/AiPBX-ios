@@ -222,3 +222,18 @@
 "Join" = "Приєднатися";
 "Start group video call" = "Розпочати груповий відеовиклик";
 "Start group voice call" = "Розпочати груповий голосовий виклик";
+
+"Agent action failed" = "Дія оператора не вдалася";
+"Call Center Agent" = "Оператор кол-центру";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Завершити вхід у браузері до АТС \"%@\"?\n\nПідтверджуйте, лише якщо ви самі щойно почали цей вхід.";
+"Could not get agent status" = "Не вдалося отримати статус оператора";
+"Logged out" = "Вийшов із системи";
+"Login Queues" = "Увійти до черг";
+"Logout Queues" = "Вийти з черг";
+"No call center queues assigned to this extension." = "До цього внутрішнього номера не призначено черг кол-центру.";
+"Paused (%@)" = "На паузі (%@)";
+"Queues" = "Черги";
+"Select Break Reason" = "Оберіть причину перерви";
+"Static" = "Статичний";
+"Status" = "Стан";
+"Take Break" = "Взяти перерву";

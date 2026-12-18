@@ -221,3 +221,18 @@
 "Join" = "Beitreten";
 "Start group video call" = "Gruppenvideoanruf starten";
 "Start group voice call" = "Gruppensprachruf starten";
+
+"Agent action failed" = "Agentenaktion fehlgeschlagen";
+"Call Center Agent" = "Callcenter-Agent";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Browser-Anmeldung an der PBX \"%@\" abschließen?\n\nNur bestätigen, wenn Sie diese Anmeldung gerade selbst gestartet haben.";
+"Could not get agent status" = "Agentenstatus konnte nicht abgerufen werden";
+"Logged out" = "Abgemeldet";
+"Login Queues" = "In Warteschlangen anmelden";
+"Logout Queues" = "Aus Warteschlangen abmelden";
+"No call center queues assigned to this extension." = "Dieser Nebenstelle sind keine Callcenter-Warteschlangen zugewiesen.";
+"Paused (%@)" = "Pausiert (%@)";
+"Queues" = "Warteschlangen";
+"Select Break Reason" = "Pausengrund auswählen";
+"Static" = "Statisch";
+"Status" = "Status";
+"Take Break" = "Pause einlegen";

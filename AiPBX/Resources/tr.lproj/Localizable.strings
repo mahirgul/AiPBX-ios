@@ -221,3 +221,18 @@
 "Join" = "Katıl";
 "Start group video call" = "Grup görüntülü araması başlat";
 "Start group voice call" = "Grup sesli araması başlat";
+
+"Agent action failed" = "Temsilci işlemi başarısız oldu";
+"Call Center Agent" = "Çağrı Merkezi Temsilcisi";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "\"%@\" santrali için tarayıcı girişini tamamlamak istiyor musunuz?\n\nYalnızca bu girişi az önce kendiniz başlattıysanız onaylayın.";
+"Could not get agent status" = "Temsilci durumu alınamadı";
+"Logged out" = "Çıkış yapıldı";
+"Login Queues" = "Kuyruğa Gir";
+"Logout Queues" = "Kuyruktan Çık";
+"No call center queues assigned to this extension." = "Bu dahiliye atanmış çağrı merkezi kuyruğu yok.";
+"Paused (%@)" = "Molada (%@)";
+"Queues" = "Kuyruklar";
+"Select Break Reason" = "Mola Nedeni Seçin";
+"Static" = "Sabit";
+"Status" = "Durum";
+"Take Break" = "Mola Al";

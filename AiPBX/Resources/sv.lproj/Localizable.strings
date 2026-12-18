@@ -222,3 +222,18 @@
 "Join" = "Gå med";
 "Start group video call" = "Starta gruppvideosamtal";
 "Start group voice call" = "Starta gruppröstsamtal";
+
+"Agent action failed" = "Agentåtgärd misslyckades";
+"Call Center Agent" = "Kontaktcenteragent";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Slutföra webbläsarinloggning till \"%@\" PBX?\n\nBekräfta bara om du själv nyss startade den här inloggningen.";
+"Could not get agent status" = "Kunde inte hämta agentstatus";
+"Logged out" = "Utloggad";
+"Login Queues" = "Logga in i köer";
+"Logout Queues" = "Logga ut från köer";
+"No call center queues assigned to this extension." = "Inga kontaktcenterköer tilldelade denna anknytning.";
+"Paused (%@)" = "Pausad (%@)";
+"Queues" = "Köer";
+"Select Break Reason" = "Välj rastorsak";
+"Static" = "Statisk";
+"Status" = "Status";
+"Take Break" = "Ta rast";

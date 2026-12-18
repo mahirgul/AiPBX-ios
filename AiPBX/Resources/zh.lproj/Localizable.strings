@@ -221,3 +221,18 @@
 "Join" = "加入";
 "Start group video call" = "发起群组视频通话";
 "Start group voice call" = "发起群组语音通话";
+
+"Agent action failed" = "坐席操作失败";
+"Call Center Agent" = "呼叫中心坐席";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "确定完成“%@”PBX 的浏览器登录吗？\n\n仅在您本人刚刚发起此登录时确认。";
+"Could not get agent status" = "无法获取坐席状态";
+"Logged out" = "已登出";
+"Login Queues" = "登录队列";
+"Logout Queues" = "退出队列";
+"No call center queues assigned to this extension." = "此分机未分配任何呼叫中心队列。";
+"Paused (%@)" = "休息中（%@）";
+"Queues" = "队列";
+"Select Break Reason" = "选择休息原因";
+"Static" = "静态";
+"Status" = "状态";
+"Take Break" = "休息";

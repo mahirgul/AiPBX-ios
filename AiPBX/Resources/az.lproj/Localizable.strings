@@ -222,3 +222,18 @@
 "Join" = "Qoşul";
 "Start group video call" = "Qrup video zəngi başlat";
 "Start group voice call" = "Qrup səsli zəngi başlat";
+
+"Agent action failed" = "Operator əməliyyatı uğursuz oldu";
+"Call Center Agent" = "Çağrı Mərkəzi Agenti";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "\"%@\" PBX üçün brauzer girişini tamamlamaq istəyirsiniz?\n\nYalnız bu girişi indicə özünüz başlatmısınızsa təsdiqləyin.";
+"Could not get agent status" = "Operator statusu alına bilmədi";
+"Logged out" = "Çıxış edilib";
+"Login Queues" = "Növbələrə daxil ol";
+"Logout Queues" = "Növbələrdən çıx";
+"No call center queues assigned to this extension." = "Bu daxili nömrəyə təyin edilmiş çağrı mərkəzi növbəsi yoxdur.";
+"Paused (%@)" = "Fasilədə (%@)";
+"Queues" = "Növbələr";
+"Select Break Reason" = "Fasilə səbəbini seçin";
+"Static" = "Statik";
+"Status" = "Vəziyyət";
+"Take Break" = "Fasilə götür";

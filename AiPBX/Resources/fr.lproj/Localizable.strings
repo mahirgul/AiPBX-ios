@@ -222,3 +222,18 @@
 "Join" = "Rejoindre";
 "Start group video call" = "Démarrer un appel vidéo de groupe";
 "Start group voice call" = "Démarrer un appel vocal de groupe";
+
+"Agent action failed" = "Échec de l’action de l’agent";
+"Call Center Agent" = "Agent de centre d’appels";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Terminer la connexion navigateur au PBX \"%@\" ?\n\nConfirmez uniquement si vous venez de lancer cette connexion vous-même.";
+"Could not get agent status" = "Impossible d’obtenir le statut de l’agent";
+"Logged out" = "Déconnecté";
+"Login Queues" = "Se connecter aux files";
+"Logout Queues" = "Se déconnecter des files";
+"No call center queues assigned to this extension." = "Aucune file d’attente attribuée à ce poste.";
+"Paused (%@)" = "En pause (%@)";
+"Queues" = "Files d'attente";
+"Select Break Reason" = "Sélectionner le motif de pause";
+"Static" = "Statique";
+"Status" = "État";
+"Take Break" = "Prendre une pause";

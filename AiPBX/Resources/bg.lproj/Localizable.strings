@@ -222,3 +222,18 @@
 "Join" = "Присъедини се";
 "Start group video call" = "Започни групов видеоразговор";
 "Start group voice call" = "Започни групов гласов разговор";
+
+"Agent action failed" = "Действието на агента се провали";
+"Call Center Agent" = "Агент на кол център";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Да завършите ли влизането в браузъра за PBX \"%@\"?\n\nПотвърдете само ако току-що сте започнали това влизане сами.";
+"Could not get agent status" = "Неуспешно получаване на статуса на агента";
+"Logged out" = "Излязъл";
+"Login Queues" = "Вход в опашки";
+"Logout Queues" = "Изход от опашки";
+"No call center queues assigned to this extension." = "Няма назначени опашки за този вътрешен номер.";
+"Paused (%@)" = "В почивка (%@)";
+"Queues" = "Опашки";
+"Select Break Reason" = "Изберете причина за почивка";
+"Static" = "Статичен";
+"Status" = "Състояние";
+"Take Break" = "Почивка";

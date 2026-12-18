@@ -222,3 +222,18 @@
 "Join" = "Csatlakozás";
 "Start group video call" = "Csoportos videóhívás indítása";
 "Start group voice call" = "Csoportos hanghívás indítása";
+
+"Agent action failed" = "Az ügynök művelete sikertelen";
+"Call Center Agent" = "Call center ügynök";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Befejezi a böngészős bejelentkezést a(z) \"%@\" PBX-be?\n\nCsak akkor erősítse meg, ha ezt a bejelentkezést most saját maga indította.";
+"Could not get agent status" = "Nem sikerült lekérni az ügynök állapotát";
+"Logged out" = "Kijelentkezve";
+"Login Queues" = "Bejelentkezés sorokba";
+"Logout Queues" = "Kijelentkezés sorokból";
+"No call center queues assigned to this extension." = "Ehhez a mellékhez nincs hozzárendelve call center sor.";
+"Paused (%@)" = "Szünetel (%@)";
+"Queues" = "Várólisták";
+"Select Break Reason" = "Válasszon szünet okot";
+"Static" = "Statikus";
+"Status" = "Állapot";
+"Take Break" = "Szünet";

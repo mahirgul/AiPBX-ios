@@ -222,3 +222,18 @@
 "Join" = "Liity";
 "Start group video call" = "Aloita ryhmävideopuhelu";
 "Start group voice call" = "Aloita ryhmä-äänipuhelu";
+
+"Agent action failed" = "Asiakaspalvelijan toiminto epäonnistui";
+"Call Center Agent" = "Puhelinkeskuksen agentti";
+"Complete browser sign-in to the \"%@\" PBX?\n\nOnly confirm if you just started this sign-in yourself." = "Viimeistelläänkö selainkirjautuminen \"%@\"-PBX-järjestelmään?\n\nVahvista vain, jos aloitit tämän kirjautumisen itse juuri nyt.";
+"Could not get agent status" = "Asiakaspalvelijan tilaa ei voitu hakea";
+"Logged out" = "Kirjautunut ulos";
+"Login Queues" = "Kirjaudu jonoihin";
+"Logout Queues" = "Kirjaudu ulos jonoista";
+"No call center queues assigned to this extension." = "Tälle alanumerolle ei ole määritetty puhelinkeskuksen jonoja.";
+"Paused (%@)" = "Tauolla (%@)";
+"Queues" = "Jonot";
+"Select Break Reason" = "Valitse tauon syy";
+"Static" = "Staattinen";
+"Status" = "Tila";
+"Take Break" = "Pidä tauko";
