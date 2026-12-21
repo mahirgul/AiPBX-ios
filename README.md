@@ -57,9 +57,15 @@ brew install xcodegen && xcodegen generate   # optional: AiPBX.xcodeproj is in t
 open AiPBX.xcodeproj
 ```
 
-## License
+## License & Commercial White-Label
 
-Part of the AiPBX Open Source PBX project.
+This repository is licensed under the **[AiPBX Mobile Source-Available License 1.0](LICENSE)** (the [AiPBX server](https://github.com/mahirgul/AiPBX) and [plugins](https://github.com/mahirgul/AiPBX-plugins) repositories remain MIT):
+
+- **Official store app — free for everyone:** Individuals and businesses may freely use the official AiPBX app published on the Apple App Store and Google Play with their own AiPBX server.
+- **Source code — open for inspection & contributions:** You may view, audit, and compile the source locally for personal use, testing, or contributing pull requests back upstream (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+- **Rebranding, white-label & store publishing — commercial license required:** Rebranding the app, changing the name/logo/bundle ID, publishing builds to the Apple App Store or Google Play, or distributing custom builds as part of a commercial VoIP/PBX service requires a **Commercial / White-Label License** from Mahir Gül. Commercial licensees use their own Apple Developer / Google Play accounts and APNs/Firebase push credentials.
+
+Licensing fees are kept modest and all revenue goes directly back into covering store/push costs and ongoing open-source development of AiPBX. For licensing inquiries, contact **Mahir Gül** at [mahirgul@gmail.com](mailto:mahirgul@gmail.com) or via [mhrgl.com](https://mhrgl.com).
 
 ## ☁️ Cloud Infrastructure Partner
 
