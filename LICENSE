@@ -95,11 +95,13 @@ listings or builds of the Software.
 6. THIRD-PARTY OPEN-SOURCE COMPONENTS
 -------------------------------------------------------------------------------
 
-Third-party libraries bundled with or linked by the Software (such as JsSIP
-under the MIT License, and platform libraries such as AndroidX, OkHttp, Gson,
-Firebase SDK, and ZXing under the Apache License 2.0) remain licensed under
-their respective open-source licenses. Nothing in this license restricts your
-rights under those third-party licenses.
+Third-party open-source libraries bundled with or linked by the Software (such
+as JsSIP under the MIT License) remain licensed under their respective
+open-source licenses, and Apple iOS platform frameworks used by the Software
+(such as SwiftUI, WebKit/WebRTC, CallKit, PushKit, AVFoundation,
+UserNotifications, Contacts, and PhotosUI) remain governed by Apple's
+applicable SDK terms. Nothing in this license restricts your rights under
+those third-party open-source licenses.
 
 -------------------------------------------------------------------------------
 7. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
