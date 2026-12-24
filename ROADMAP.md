@@ -4,6 +4,14 @@ The [iOS improvement plan](docs/ios-improvement-plan.md) holds the remaining
 iOS work and its status. It lists automated tests on macOS/Xcode and TestFlight
 preparation, which needs the Apple Developer signing setup.
 
+## WhatsApp plugin integration
+
+Planned for a future feature cycle (tracked in
+[AiPBX-Android#9](https://github.com/mahirgul/AiPBX-Android/issues/9)): follow
+Android with a dedicated WhatsApp messaging view backed by the portal's existing
+WhatsApp plugin / Meta Cloud API endpoints, supporting conversations and
+attachments for agents on the go.
+
 Open proposals belong in [Ideas](IDEAS.md).
 
 ## Code maintenance
