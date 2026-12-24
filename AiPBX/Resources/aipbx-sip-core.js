@@ -503,8 +503,9 @@ function initUA(wsUrl, sipUsername, password, domain, displayName, turnUrl, turn
 
         if (ua) {
             log("Stopping previous JsSIP UA...");
-            try { ua.stop(); } catch (e) {}
+            var oldUa = ua;
             ua = null;
+            try { oldUa.stop(); } catch (e) {}
         }
 
         log("Initializing JsSIP UA for " + sipUsername + " on " + wsUrl);
@@ -526,39 +527,73 @@ function initUA(wsUrl, sipUsername, password, domain, displayName, turnUrl, turn
             connection_recovery_max_interval: 15
         };
 
-        ua = new JsSIP.UA(configuration);
+        var thisUa = new JsSIP.UA(configuration);
+        ua = thisUa;
 
-        ua.on('connecting', function() {
+        // JsSIP 3.1.x only emits 'registered' on the initial transition from
+        // unregistered -> registered; subsequent 200 OK REGISTER refreshes
+        // renew the timer silently. Observe REGISTER client transactions so
+        // the native watchdog receives confirmation of every 2xx refresh.
+        thisUa.on('newTransaction', function(e) {
+            if (ua !== thisUa) return;
+            var tx = e && e.transaction;
+            if (!tx || !tx.request || tx.request.method !== 'REGISTER') return;
+            if (!tx.eventHandlers || typeof tx.eventHandlers.onReceiveResponse !== 'function') return;
+            var origOnReceive = tx.eventHandlers.onReceiveResponse;
+            tx.eventHandlers.onReceiveResponse = function(response) {
+                var wasRegistered = !!(thisUa.isRegistered && thisUa.isRegistered());
+                var res = origOnReceive.apply(this, arguments);
+                try {
+                    if (ua === thisUa && wasRegistered && response && response.status_code >= 200 && response.status_code < 300) {
+                        var exp = tx.request.getHeader ? tx.request.getHeader('expires') : null;
+                        if (String(exp) !== '0' && thisUa.isRegistered && thisUa.isRegistered()) {
+                            log("SIP REGISTER refresh confirmed for " + sipUsername);
+                            if (window.AndroidBridge) window.AndroidBridge.onStatusChanged("CONNECTED");
+                        }
+                    }
+                } catch (err) {}
+                return res;
+            };
+        });
+
+        thisUa.on('connecting', function() {
+            if (ua !== thisUa) return;
             log("SIP connecting to " + wsUrl + "...");
             if (window.AndroidBridge) window.AndroidBridge.onStatusChanged("CONNECTING");
         });
 
-        ua.on('connected', function() {
+        thisUa.on('connected', function() {
+            if (ua !== thisUa) return;
             log("SIP WebSocket connected");
             if (pendingIceRestart) iceRestartNow("SIP socket back after a network change");
         });
 
-        ua.on('registered', function() {
+        thisUa.on('registered', function() {
+            if (ua !== thisUa) return;
             log("SIP registered successfully as " + sipUsername);
             if (window.AndroidBridge) window.AndroidBridge.onStatusChanged("CONNECTED");
         });
 
-        ua.on('unregistered', function() {
+        thisUa.on('unregistered', function() {
+            if (ua !== thisUa) return;
             log("SIP unregistered");
             if (window.AndroidBridge) window.AndroidBridge.onStatusChanged("DISCONNECTED");
         });
 
-        ua.on('registrationFailed', function(e) {
+        thisUa.on('registrationFailed', function(e) {
+            if (ua !== thisUa) return;
             log("SIP registration failed: " + (e ? (e.cause || JSON.stringify(e)) : "Unknown"));
             if (window.AndroidBridge) window.AndroidBridge.onStatusChanged("DISCONNECTED");
         });
 
-        ua.on('disconnected', function() {
+        thisUa.on('disconnected', function() {
+            if (ua !== thisUa) return;
             log("SIP WebSocket disconnected");
             if (window.AndroidBridge) window.AndroidBridge.onStatusChanged("DISCONNECTED");
         });
 
-        ua.on('newRTCSession', function(data) {
+        thisUa.on('newRTCSession', function(data) {
+            if (ua !== thisUa) return;
             var session = data.session;
             if (currentSession && currentSession !== session) {
                 // If there is already an active/ongoing call, reject the second incoming call with 486 Busy Here
@@ -599,7 +634,7 @@ function initUA(wsUrl, sipUsername, password, domain, displayName, turnUrl, turn
             }
         });
 
-        ua.start();
+        thisUa.start();
 
     } catch (err) {
         log("Error initUA: " + err.message);
@@ -635,9 +670,61 @@ function bindSessionEvents(session) {
         log("JsSIP setremotedescriptionfailed: " + err);
     });
 
+    // Check whether a provisional SDP offers an active remote-to-local audio stream
+    // (port > 0 and direction sendrecv or sendonly; ignore rejected port-0, inactive, or recvonly).
+    function hasActiveRemoteAudioSdp(sdp) {
+        if (!sdp || typeof sdp !== 'string') return false;
+        var lines = sdp.split(/\r?\n/);
+        var sessionDirection = 'sendrecv';
+        var inAudio = false;
+        var audioActive = false;
+        var audioDirection = null;
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i].trim();
+            if (line.indexOf('m=') === 0) {
+                if (inAudio && audioActive) {
+                    var dir = audioDirection || sessionDirection;
+                    if (dir === 'sendrecv' || dir === 'sendonly') return true;
+                }
+                inAudio = false;
+                audioActive = false;
+                audioDirection = null;
+                var m = /^m=audio\s+(\d+)\b/i.exec(line);
+                if (m) {
+                    inAudio = true;
+                    audioActive = parseInt(m[1], 10) > 0;
+                }
+                continue;
+            }
+            if (line === 'a=sendrecv' || line === 'a=sendonly' || line === 'a=recvonly' || line === 'a=inactive') {
+                var d = line.slice(2);
+                if (inAudio) audioDirection = d;
+                else sessionDirection = d;
+            }
+        }
+        if (inAudio && audioActive) {
+            var finalDir = audioDirection || sessionDirection;
+            if (finalDir === 'sendrecv' || finalDir === 'sendonly') return true;
+        }
+        return false;
+    }
+
+    // Preserve progress notifications. Do not synthesize a second ringback over early media.
+    var remoteOfferedMedia = false;
+    var receivedRinging = false;
     session.on('progress', function(e) {
         log("Call progress: " + (e.originator || ""));
-        if (window.AndroidBridge) window.AndroidBridge.onCallProgress();
+        if (e.originator === 'remote' && e.response) {
+            if (e.response.status_code === 180) receivedRinging = true;
+            if (hasActiveRemoteAudioSdp(e.response.body)) remoteOfferedMedia = true;
+        }
+        if (window.AndroidBridge) {
+            if (window.AndroidBridge.onProgressWithRingback) {
+                window.AndroidBridge.onProgressWithRingback(receivedRinging && !remoteOfferedMedia);
+            } else {
+                window.AndroidBridge.onCallProgress();
+            }
+        }
         if (session.connection) attachPeerConnectionHandlers(session.connection);
     });
 
@@ -993,7 +1080,8 @@ function destroyUA() {
     currentConfigKey = "";
     currentSession = null;
     if (ua) {
-        ua.stop();
+        var oldUa = ua;
         ua = null;
+        try { oldUa.stop(); } catch (e) {}
     }
 }
