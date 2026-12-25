@@ -40,7 +40,9 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     @Published public var externalChannels: [ExternalChannelInfo] = []
     @Published public var externalThreads: [ExternalThread] = []
     @Published public var externalTotalUnread: Int = 0
-    @Published public var externalReadOnly: Bool = false
+    public var isExternalReadOnly: Bool {
+        (userProfile?.role ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "read_only_admin"
+    }
     @Published public var voicemailMessages: [VoicemailMessage] = []
     @Published public var newVoicemailCount: Int = 0
 
@@ -388,7 +390,6 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         externalChannels.removeAll()
         externalThreads.removeAll()
         externalTotalUnread = 0
-        externalReadOnly = false
         voicemailMessages.removeAll()
         newVoicemailCount = 0
         callStatus = .idle
@@ -509,7 +510,6 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
             if channels.isEmpty {
                 self.externalThreads = []
                 self.externalTotalUnread = 0
-                self.externalReadOnly = false
             }
         }
         if let vmRes = try? await vmTask {
@@ -535,7 +535,6 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
             let threads = res.threads ?? []
             self.externalThreads = threads
             self.externalTotalUnread = res.totalUnread ?? threads.reduce(0) { $0 + $1.unreadCount }
-            self.externalReadOnly = res.readOnly ?? false
         }
     }
 

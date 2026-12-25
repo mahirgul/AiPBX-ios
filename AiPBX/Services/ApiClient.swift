@@ -1187,21 +1187,12 @@ public final class ApiClient {
     public func getExternalInbox(
         baseUrl: String,
         token: String,
-        channel: String = "all",
-        status: String = "all",
-        search: String = "",
-        limit: Int = 80
+        channel: String? = nil
     ) async throws -> ExternalInboxListResponse {
         let base = cleanUrl(baseUrl)
-        var queryItems = [
-            URLQueryItem(name: "action", value: "list"),
-            URLQueryItem(name: "channel", value: channel),
-            URLQueryItem(name: "status", value: status),
-            URLQueryItem(name: "limit", value: "\(limit)")
-        ]
-        let trimmedSearch = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedSearch.isEmpty {
-            queryItems.append(URLQueryItem(name: "q", value: trimmedSearch))
+        var queryItems = [URLQueryItem(name: "op", value: "list")]
+        if let ch = channel, !ch.isEmpty, ch != "all" {
+            queryItems.append(URLQueryItem(name: "channel", value: ch))
         }
         guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/external_inbox.php", queryItems: queryItems) else {
             throw ApiError.invalidUrl
@@ -1225,19 +1216,18 @@ public final class ApiClient {
         token: String,
         channel: String,
         threadId: String,
-        limit: Int = 100
+        before: String? = nil
     ) async throws -> ExternalThreadResponse {
         let base = cleanUrl(baseUrl)
-        guard let url = httpsEndpoint(
-            baseUrl: baseUrl,
-            path: "/api/mobile/external_inbox.php",
-            queryItems: [
-                URLQueryItem(name: "action", value: "thread"),
-                URLQueryItem(name: "channel", value: channel),
-                URLQueryItem(name: "thread_id", value: threadId),
-                URLQueryItem(name: "limit", value: "\(limit)")
-            ]
-        ) else {
+        var queryItems = [
+            URLQueryItem(name: "op", value: "thread"),
+            URLQueryItem(name: "channel", value: channel),
+            URLQueryItem(name: "thread_id", value: threadId)
+        ]
+        if let before = before, !before.isEmpty {
+            queryItems.append(URLQueryItem(name: "before", value: before))
+        }
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/external_inbox.php", queryItems: queryItems) else {
             throw ApiError.invalidUrl
         }
 
@@ -1265,7 +1255,7 @@ public final class ApiClient {
             baseUrl: baseUrl,
             path: "/api/mobile/external_inbox.php",
             queryItems: [
-                URLQueryItem(name: "action", value: "templates"),
+                URLQueryItem(name: "op", value: "templates"),
                 URLQueryItem(name: "channel", value: channel),
                 URLQueryItem(name: "account_id", value: accountId)
             ]
@@ -1290,16 +1280,16 @@ public final class ApiClient {
         baseUrl: String,
         token: String,
         channel: String,
-        messageId: String
+        mediaId: String
     ) async throws -> ExternalAttachmentData {
         let base = cleanUrl(baseUrl)
         guard let url = httpsEndpoint(
             baseUrl: baseUrl,
             path: "/api/mobile/external_inbox.php",
             queryItems: [
-                URLQueryItem(name: "action", value: "attachment"),
+                URLQueryItem(name: "op", value: "attachment"),
                 URLQueryItem(name: "channel", value: channel),
-                URLQueryItem(name: "message_id", value: messageId)
+                URLQueryItem(name: "media_id", value: mediaId)
             ]
         ) else {
             throw ApiError.invalidUrl
@@ -1340,14 +1330,14 @@ public final class ApiClient {
         baseUrl: String,
         token: String,
         channel: String,
-        threadId: String? = nil,
+        threadId: String,
+        requestId: String,
+        text: String = "",
         accountId: String? = nil,
-        peerId: String? = nil,
-        body: String = "",
-        templateName: String? = nil,
-        templateLanguage: String? = nil,
-        templateParams: [String] = [],
-        requestNonce: String,
+        peer: String? = nil,
+        template: String? = nil,
+        language: String? = nil,
+        variables: [String] = [],
         fileData: Data? = nil,
         fileName: String? = nil,
         mimeType: String? = nil
@@ -1370,18 +1360,18 @@ public final class ApiClient {
                 payload.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
                 payload.append("\(value)\r\n".data(using: .utf8)!)
             }
-            appendField("action", "send")
+            appendField("op", "send")
             appendField("channel", channel)
-            if let tid = threadId, !tid.isEmpty { appendField("thread_id", tid) }
+            appendField("thread_id", threadId)
+            appendField("request_id", requestId)
+            appendField("text", text)
             if let aid = accountId, !aid.isEmpty { appendField("account_id", aid) }
-            if let pid = peerId, !pid.isEmpty { appendField("peer_id", pid) }
-            if !body.isEmpty { appendField("body", body) }
-            appendField("request_nonce", requestNonce)
+            if let p = peer, !p.isEmpty { appendField("peer", p) }
 
             let safeFileName = Self.sanitizeMultipartFileName(fileName ?? "file")
             let safeMimeType = Self.sanitizeMultipartMimeType(mimeType ?? "application/octet-stream")
             payload.append("--\(boundary)\r\n".data(using: .utf8)!)
-            payload.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeFileName)\"\r\n".data(using: .utf8)!)
+            payload.append("Content-Disposition: form-data; name=\"attachment\"; filename=\"\(safeFileName)\"\r\n".data(using: .utf8)!)
             payload.append("Content-Type: \(safeMimeType)\r\n\r\n".data(using: .utf8)!)
             payload.append(fileData)
             payload.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
@@ -1389,19 +1379,20 @@ public final class ApiClient {
         } else {
             request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
             var jsonBody: [String: Any] = [
-                "action": "send",
+                "op": "send",
                 "channel": channel,
-                "request_nonce": requestNonce
+                "thread_id": threadId,
+                "request_id": requestId,
+                "text": text
             ]
-            if let tid = threadId, !tid.isEmpty { jsonBody["thread_id"] = tid }
             if let aid = accountId, !aid.isEmpty { jsonBody["account_id"] = aid }
-            if let pid = peerId, !pid.isEmpty { jsonBody["peer_id"] = pid }
-            if !body.isEmpty { jsonBody["body"] = body }
-            if let tpl = templateName, !tpl.isEmpty {
-                jsonBody["template_name"] = tpl
-                jsonBody["template_language"] = (templateLanguage?.isEmpty == false ? templateLanguage! : "en_US")
-                if !templateParams.isEmpty {
-                    jsonBody["template_params"] = templateParams
+            if let p = peer, !p.isEmpty { jsonBody["peer"] = p }
+            if let tpl = template, !tpl.isEmpty {
+                jsonBody["template"] = tpl
+                jsonBody["language"] = language ?? ""
+                jsonBody["consent"] = "1"
+                if !variables.isEmpty {
+                    jsonBody["variables"] = variables
                 }
             }
             request.httpBody = try JSONSerialization.data(withJSONObject: jsonBody)
@@ -1421,8 +1412,9 @@ public final class ApiClient {
         token: String,
         channel: String,
         threadId: String,
-        op: String,
-        targetUserId: Int? = nil
+        action: String,
+        targetUserId: Int = 0,
+        note: String = ""
     ) async throws -> ExternalActionResponse {
         let base = cleanUrl(baseUrl)
         guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/external_inbox.php") else {
@@ -1435,13 +1427,16 @@ public final class ApiClient {
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
 
         var jsonBody: [String: Any] = [
-            "action": "action",
+            "op": "action",
             "channel": channel,
             "thread_id": threadId,
-            "op": op
+            "action": action
         ]
-        if let targetUserId = targetUserId {
-            jsonBody["target_user_id"] = targetUserId
+        if targetUserId > 0 {
+            jsonBody["target"] = targetUserId
+        }
+        if !note.isEmpty {
+            jsonBody["note"] = note
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: jsonBody)
 

@@ -247,16 +247,17 @@ public struct NewExternalChatView: View {
                     baseUrl: appState.baseUrl,
                     token: token,
                     channel: ch.slug,
+                    threadId: "",
+                    requestId: nonce,
+                    text: usesTemplates ? "" : messageBody.trimmingCharacters(in: .whitespacesAndNewlines),
                     accountId: acc.id,
-                    peerId: peer,
-                    body: usesTemplates ? "" : messageBody.trimmingCharacters(in: .whitespacesAndNewlines),
-                    templateName: usesTemplates ? activeTemplate?.name : nil,
-                    templateLanguage: usesTemplates ? activeTemplate?.language : nil,
-                    templateParams: usesTemplates ? templateParams : [],
-                    requestNonce: nonce
+                    peer: peer,
+                    template: usesTemplates ? activeTemplate?.name : nil,
+                    language: usesTemplates ? activeTemplate?.language : nil,
+                    variables: usesTemplates ? templateParams : []
                 )
                 await appState.refreshExternalInbox()
-                let createdId = res.threadId ?? res.thread?.threadId ?? ""
+                let createdId = res.threadId ?? ""
                 await MainActor.run {
                     isSending = false
                     dismiss()

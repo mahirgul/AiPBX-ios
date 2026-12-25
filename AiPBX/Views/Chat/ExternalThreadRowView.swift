@@ -13,10 +13,10 @@ public struct ExternalThreadRowView: View {
 
     private var subtitleText: String {
         var parts: [String] = []
-        let ch = (thread.channelLabel?.isEmpty == false) ? thread.channelLabel! : thread.channel
+        let ch = thread.channelLabel.isEmpty ? thread.channel : thread.channelLabel
         if !ch.isEmpty { parts.append(ch) }
-        if let acc = thread.accountLabel, !acc.isEmpty { parts.append(acc) }
-        if let assigned = thread.assignedUserName, !assigned.isEmpty { parts.append(assigned) }
+        if !thread.accountLabel.isEmpty { parts.append(thread.accountLabel) }
+        if let assigned = thread.assignedAgentName, !assigned.isEmpty { parts.append(assigned) }
         return parts.joined(separator: " · ")
     }
 
@@ -83,7 +83,7 @@ public struct ExternalThreadRowView: View {
                 }
 
                 HStack {
-                    Text((thread.lastPreview?.isEmpty == false) ? thread.lastPreview! : L("No messages yet"))
+                    Text(thread.lastPreview.isEmpty ? L("No messages yet") : thread.lastPreview)
                         .font(.subheadline)
                         .foregroundColor(thread.unreadCount > 0 ? .primary : .secondary)
                         .fontWeight(thread.unreadCount > 0 ? .medium : .regular)

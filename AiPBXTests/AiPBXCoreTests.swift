@@ -270,7 +270,7 @@ final class AiPBXCoreTests: XCTestCase {
               "color": "#25D366",
               "capabilities": ["attachments", "templates", "claim", "new_conversation"],
               "accounts": [
-                { "id": 5, "label": "Support WA", "handle": "+905551112233" }
+                { "id": 5, "label": "Support WA", "address": "+905551112233" }
               ]
             }
           ]
@@ -280,6 +280,7 @@ final class AiPBXCoreTests: XCTestCase {
         XCTAssertEqual(full.externalChannels?.count, 1)
         XCTAssertEqual(full.externalChannels?.first?.slug, "whatsapp")
         XCTAssertEqual(full.externalChannels?.first?.accounts.first?.id, "5")
+        XCTAssertEqual(full.externalChannels?.first?.accounts.first?.address, "+905551112233")
         XCTAssertTrue(full.externalChannels?.first?.supports("templates") == true)
         XCTAssertFalse(full.externalChannels?.first?.supports("unknown") == true)
     }
@@ -289,7 +290,6 @@ final class AiPBXCoreTests: XCTestCase {
         {
           "success": true,
           "total_unread": 3,
-          "read_only": false,
           "channels": [
             {
               "slug": "telegram",
@@ -297,7 +297,7 @@ final class AiPBXCoreTests: XCTestCase {
               "icon": "telegram",
               "color": "#0088CC",
               "capabilities": ["attachments", "claim", "close"],
-              "accounts": [{ "id": "2", "label": "Sales Bot", "handle": "@sales_bot" }]
+              "accounts": [{ "id": "2", "label": "Sales Bot", "address": "@sales_bot" }]
             }
           ],
           "threads": [
@@ -316,8 +316,7 @@ final class AiPBXCoreTests: XCTestCase {
               "unread_count": 3,
               "last_preview": "Hello support",
               "last_message_at": "2026-12-25 14:30:00",
-              "window_open": true,
-              "can_write": true
+              "window_open": true
             }
           ]
         }
@@ -332,51 +331,57 @@ final class AiPBXCoreTests: XCTestCase {
         let threadJson = """
         {
           "success": true,
-          "can_write": false,
-          "read_only": false,
           "thread": {
             "channel": "whatsapp",
             "thread_id": 77,
             "account_id": 5,
             "peer_id": "+905551234567",
-            "status": "open",
+            "status": "assigned",
+            "assigned_user_id": 7,
             "window_open": false,
-            "can_write": false
+            "agents": [
+              { "id": 7, "name": "Alice" }
+            ]
           },
           "messages": [
             {
               "id": 9001,
               "direction": "in",
-              "kind": "image",
+              "sender": "Customer",
+              "msg_type": "image",
               "body": "Receipt",
+              "filename": "receipt.jpg",
               "has_media": true,
-              "media_mime": "image/jpeg",
-              "media_name": "receipt.jpg",
+              "media_id": "9001",
+              "status": "delivered",
+              "error_detail": "",
               "created_at": "2026-12-25 14:31:00"
             }
           ],
           "events": [
             {
               "id": 10,
-              "type": "claimed",
-              "actor_name": "Alice",
-              "detail": "Claimed conversation",
+              "event_type": "claimed",
+              "actor": "Alice",
+              "target": "",
+              "note": "Claimed conversation",
               "created_at": "2026-12-25 14:32:00"
             }
-          ],
-          "agents": [
-            { "id": 7, "name": "Alice" }
           ]
         }
         """.data(using: .utf8)!
         let detail = try JSONDecoder().decode(ExternalThreadResponse.self, from: threadJson)
         XCTAssertTrue(detail.success)
         XCTAssertEqual(detail.thread?.threadId, "77")
+        XCTAssertEqual(detail.thread?.status, "assigned")
+        XCTAssertEqual(detail.thread?.assignedAgentName, "Alice")
         XCTAssertEqual(detail.thread?.windowOpen, false)
         XCTAssertEqual(detail.messages?.first?.id, "9001")
+        XCTAssertEqual(detail.messages?.first?.mediaId, "9001")
+        XCTAssertEqual(detail.messages?.first?.filename, "receipt.jpg")
         XCTAssertEqual(detail.messages?.first?.hasMedia, true)
-        XCTAssertEqual(detail.events?.first?.actorName, "Alice")
-        XCTAssertEqual(detail.agents?.first?.name, "Alice")
+        XCTAssertEqual(detail.events?.first?.actor, "Alice")
+        XCTAssertEqual(detail.thread?.agents.first?.name, "Alice")
     }
 
     func testExternalChannelUiHelpers() {

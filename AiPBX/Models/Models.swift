@@ -439,25 +439,25 @@ private func decodeFlexibleString<K: CodingKey>(
 public struct ExternalChannelAccount: Codable, Identifiable, Hashable {
     public let id: String
     public let label: String
-    public let handle: String?
+    public let address: String
 
-    public init(id: String, label: String, handle: String? = nil) {
+    public init(id: String, label: String, address: String = "") {
         self.id = id
         self.label = label
-        self.handle = handle
+        self.address = address
     }
 
     enum CodingKeys: String, CodingKey {
         case id
         case label
-        case handle
+        case address
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = decodeFlexibleString(from: c, forKey: .id) ?? ""
         self.label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? ""
-        self.handle = try? c.decodeIfPresent(String.self, forKey: .handle)
+        self.address = (try? c.decodeIfPresent(String.self, forKey: .address)) ?? ""
     }
 }
 
@@ -523,50 +523,49 @@ public struct ExternalAgent: Codable, Identifiable, Hashable {
 public struct ExternalThread: Codable, Identifiable, Hashable {
     public var id: String { "\(channel):\(threadId)" }
     public let channel: String
-    public let channelLabel: String?
-    public let channelIcon: String?
-    public let channelColor: String?
+    public let channelLabel: String
+    public let channelIcon: String
+    public let channelColor: String
     public let threadId: String
-    public let accountId: String?
-    public let accountLabel: String?
+    public let accountId: String
+    public let accountLabel: String
     public let peerId: String
-    public let peerName: String?
+    public let peerName: String
     public let status: String
     public let assignedUserId: Int?
-    public let assignedUserName: String?
+    public let lastMessageAt: String
+    public let lastPreview: String
     public let unreadCount: Int
-    public let lastPreview: String?
-    public let lastMessageAt: String?
     public let windowOpen: Bool
-    public let windowClosesAt: String?
-    public let canWrite: Bool
+    public let agents: [ExternalAgent]
 
     public var displayPeerName: String {
-        if let name = peerName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return name
-        }
-        return peerId
+        let trimmed = peerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? peerId : trimmed
+    }
+
+    public var assignedAgentName: String? {
+        guard let uid = assignedUserId else { return nil }
+        return agents.first(where: { $0.id == uid })?.name
     }
 
     public init(
         channel: String,
-        channelLabel: String? = nil,
-        channelIcon: String? = nil,
-        channelColor: String? = nil,
+        channelLabel: String = "",
+        channelIcon: String = "chat",
+        channelColor: String = "#2563EB",
         threadId: String,
-        accountId: String? = nil,
-        accountLabel: String? = nil,
+        accountId: String = "",
+        accountLabel: String = "",
         peerId: String,
-        peerName: String? = nil,
-        status: String = "open",
+        peerName: String = "",
+        status: String = "assigned",
         assignedUserId: Int? = nil,
-        assignedUserName: String? = nil,
+        lastMessageAt: String = "",
+        lastPreview: String = "",
         unreadCount: Int = 0,
-        lastPreview: String? = nil,
-        lastMessageAt: String? = nil,
         windowOpen: Bool = true,
-        windowClosesAt: String? = nil,
-        canWrite: Bool = true
+        agents: [ExternalAgent] = []
     ) {
         self.channel = channel
         self.channelLabel = channelLabel
@@ -579,13 +578,11 @@ public struct ExternalThread: Codable, Identifiable, Hashable {
         self.peerName = peerName
         self.status = status
         self.assignedUserId = assignedUserId
-        self.assignedUserName = assignedUserName
-        self.unreadCount = unreadCount
-        self.lastPreview = lastPreview
         self.lastMessageAt = lastMessageAt
+        self.lastPreview = lastPreview
+        self.unreadCount = unreadCount
         self.windowOpen = windowOpen
-        self.windowClosesAt = windowClosesAt
-        self.canWrite = canWrite
+        self.agents = agents
     }
 
     enum CodingKeys: String, CodingKey {
@@ -600,50 +597,45 @@ public struct ExternalThread: Codable, Identifiable, Hashable {
         case peerName = "peer_name"
         case status
         case assignedUserId = "assigned_user_id"
-        case assignedUserName = "assigned_user_name"
-        case unreadCount = "unread_count"
-        case lastPreview = "last_preview"
         case lastMessageAt = "last_message_at"
+        case lastPreview = "last_preview"
+        case unreadCount = "unread_count"
         case windowOpen = "window_open"
-        case windowClosesAt = "window_closes_at"
-        case canWrite = "can_write"
+        case agents
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.channel = (try? c.decodeIfPresent(String.self, forKey: .channel)) ?? ""
-        self.channelLabel = try? c.decodeIfPresent(String.self, forKey: .channelLabel)
-        self.channelIcon = try? c.decodeIfPresent(String.self, forKey: .channelIcon)
-        self.channelColor = try? c.decodeIfPresent(String.self, forKey: .channelColor)
+        self.channelLabel = (try? c.decodeIfPresent(String.self, forKey: .channelLabel)) ?? ""
+        self.channelIcon = (try? c.decodeIfPresent(String.self, forKey: .channelIcon)) ?? "chat"
+        self.channelColor = (try? c.decodeIfPresent(String.self, forKey: .channelColor)) ?? "#2563EB"
         self.threadId = decodeFlexibleString(from: c, forKey: .threadId) ?? ""
-        self.accountId = decodeFlexibleString(from: c, forKey: .accountId)
-        self.accountLabel = try? c.decodeIfPresent(String.self, forKey: .accountLabel)
+        self.accountId = decodeFlexibleString(from: c, forKey: .accountId) ?? ""
+        self.accountLabel = (try? c.decodeIfPresent(String.self, forKey: .accountLabel)) ?? ""
         self.peerId = decodeFlexibleString(from: c, forKey: .peerId) ?? ""
-        self.peerName = try? c.decodeIfPresent(String.self, forKey: .peerName)
-        self.status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? "open"
+        self.peerName = (try? c.decodeIfPresent(String.self, forKey: .peerName)) ?? ""
+        self.status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? "assigned"
         self.assignedUserId = try? c.decodeIfPresent(Int.self, forKey: .assignedUserId)
-        self.assignedUserName = try? c.decodeIfPresent(String.self, forKey: .assignedUserName)
+        self.lastMessageAt = (try? c.decodeIfPresent(String.self, forKey: .lastMessageAt)) ?? ""
+        self.lastPreview = (try? c.decodeIfPresent(String.self, forKey: .lastPreview)) ?? ""
         self.unreadCount = (try? c.decodeIfPresent(Int.self, forKey: .unreadCount)) ?? 0
-        self.lastPreview = try? c.decodeIfPresent(String.self, forKey: .lastPreview)
-        self.lastMessageAt = try? c.decodeIfPresent(String.self, forKey: .lastMessageAt)
         self.windowOpen = (try? c.decodeIfPresent(Bool.self, forKey: .windowOpen)) ?? true
-        self.windowClosesAt = try? c.decodeIfPresent(String.self, forKey: .windowClosesAt)
-        self.canWrite = (try? c.decodeIfPresent(Bool.self, forKey: .canWrite)) ?? true
+        self.agents = (try? c.decodeIfPresent([ExternalAgent].self, forKey: .agents)) ?? []
     }
 }
 
 public struct ExternalMessage: Codable, Identifiable, Hashable {
     public let id: String
     public let direction: String
-    public let kind: String
-    public let body: String?
-    public let status: String?
-    public let errorText: String?
-    public let authorName: String?
+    public let sender: String
+    public let msgType: String
+    public let body: String
+    public let filename: String
     public let hasMedia: Bool
-    public let mediaMime: String?
-    public let mediaName: String?
-    public let mediaSize: Int64?
+    public let mediaId: String
+    public let status: String
+    public let errorDetail: String
     public let createdAt: String
 
     public var isOutgoing: Bool {
@@ -653,43 +645,40 @@ public struct ExternalMessage: Codable, Identifiable, Hashable {
     public init(
         id: String,
         direction: String = "in",
-        kind: String = "text",
-        body: String? = nil,
-        status: String? = nil,
-        errorText: String? = nil,
-        authorName: String? = nil,
+        sender: String = "",
+        msgType: String = "text",
+        body: String = "",
+        filename: String = "",
         hasMedia: Bool = false,
-        mediaMime: String? = nil,
-        mediaName: String? = nil,
-        mediaSize: Int64? = nil,
+        mediaId: String = "",
+        status: String = "sent",
+        errorDetail: String = "",
         createdAt: String = ""
     ) {
         self.id = id
         self.direction = direction
-        self.kind = kind
+        self.sender = sender
+        self.msgType = msgType
         self.body = body
-        self.status = status
-        self.errorText = errorText
-        self.authorName = authorName
+        self.filename = filename
         self.hasMedia = hasMedia
-        self.mediaMime = mediaMime
-        self.mediaName = mediaName
-        self.mediaSize = mediaSize
+        self.mediaId = mediaId
+        self.status = status
+        self.errorDetail = errorDetail
         self.createdAt = createdAt
     }
 
     enum CodingKeys: String, CodingKey {
         case id
         case direction
-        case kind
+        case sender
+        case msgType = "msg_type"
         case body
-        case status
-        case errorText = "error_text"
-        case authorName = "author_name"
+        case filename
         case hasMedia = "has_media"
-        case mediaMime = "media_mime"
-        case mediaName = "media_name"
-        case mediaSize = "media_size"
+        case mediaId = "media_id"
+        case status
+        case errorDetail = "error_detail"
         case createdAt = "created_at"
     }
 
@@ -697,54 +686,58 @@ public struct ExternalMessage: Codable, Identifiable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = decodeFlexibleString(from: c, forKey: .id) ?? ""
         self.direction = (try? c.decodeIfPresent(String.self, forKey: .direction)) ?? "in"
-        self.kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? "text"
-        self.body = try? c.decodeIfPresent(String.self, forKey: .body)
-        self.status = try? c.decodeIfPresent(String.self, forKey: .status)
-        self.errorText = try? c.decodeIfPresent(String.self, forKey: .errorText)
-        self.authorName = try? c.decodeIfPresent(String.self, forKey: .authorName)
+        self.sender = (try? c.decodeIfPresent(String.self, forKey: .sender)) ?? ""
+        self.msgType = (try? c.decodeIfPresent(String.self, forKey: .msgType)) ?? "text"
+        self.body = (try? c.decodeIfPresent(String.self, forKey: .body)) ?? ""
+        self.filename = (try? c.decodeIfPresent(String.self, forKey: .filename)) ?? ""
         self.hasMedia = (try? c.decodeIfPresent(Bool.self, forKey: .hasMedia)) ?? false
-        self.mediaMime = try? c.decodeIfPresent(String.self, forKey: .mediaMime)
-        self.mediaName = try? c.decodeIfPresent(String.self, forKey: .mediaName)
-        self.mediaSize = try? c.decodeIfPresent(Int64.self, forKey: .mediaSize)
+        self.mediaId = decodeFlexibleString(from: c, forKey: .mediaId) ?? ""
+        self.status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? "sent"
+        self.errorDetail = (try? c.decodeIfPresent(String.self, forKey: .errorDetail)) ?? ""
         self.createdAt = (try? c.decodeIfPresent(String.self, forKey: .createdAt)) ?? ""
     }
 }
 
 public struct ExternalEvent: Codable, Identifiable, Hashable {
     public let id: String
-    public let type: String
-    public let actorName: String?
-    public let detail: String?
+    public let eventType: String
+    public let actor: String
+    public let target: String
+    public let note: String
     public let createdAt: String
 
     public init(
         id: String,
-        type: String,
-        actorName: String? = nil,
-        detail: String? = nil,
+        eventType: String,
+        actor: String = "",
+        target: String = "",
+        note: String = "",
         createdAt: String = ""
     ) {
         self.id = id
-        self.type = type
-        self.actorName = actorName
-        self.detail = detail
+        self.eventType = eventType
+        self.actor = actor
+        self.target = target
+        self.note = note
         self.createdAt = createdAt
     }
 
     enum CodingKeys: String, CodingKey {
         case id
-        case type
-        case actorName = "actor_name"
-        case detail
+        case eventType = "event_type"
+        case actor
+        case target
+        case note
         case createdAt = "created_at"
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = decodeFlexibleString(from: c, forKey: .id) ?? ""
-        self.type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? ""
-        self.actorName = try? c.decodeIfPresent(String.self, forKey: .actorName)
-        self.detail = try? c.decodeIfPresent(String.self, forKey: .detail)
+        self.eventType = (try? c.decodeIfPresent(String.self, forKey: .eventType)) ?? ""
+        self.actor = (try? c.decodeIfPresent(String.self, forKey: .actor)) ?? ""
+        self.target = (try? c.decodeIfPresent(String.self, forKey: .target)) ?? ""
+        self.note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
         self.createdAt = (try? c.decodeIfPresent(String.self, forKey: .createdAt)) ?? ""
     }
 }
@@ -753,14 +746,29 @@ public struct ExternalTemplate: Codable, Identifiable, Hashable {
     public var id: String { "\(name)|\(language)" }
     public let name: String
     public let language: String
-    public let category: String?
-    public let body: String?
+    public let header: String
+    public let body: String
 
-    public init(name: String, language: String = "en_US", category: String? = nil, body: String? = nil) {
+    public init(name: String, language: String = "", header: String = "", body: String = "") {
         self.name = name
         self.language = language
-        self.category = category
+        self.header = header
         self.body = body
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case language
+        case header
+        case body
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        self.language = (try? c.decodeIfPresent(String.self, forKey: .language)) ?? ""
+        self.header = (try? c.decodeIfPresent(String.self, forKey: .header)) ?? ""
+        self.body = (try? c.decodeIfPresent(String.self, forKey: .body)) ?? ""
     }
 }
 
@@ -770,7 +778,6 @@ public struct ExternalInboxListResponse: Codable {
     public let channels: [ExternalChannelInfo]?
     public let threads: [ExternalThread]?
     public let totalUnread: Int?
-    public let readOnly: Bool?
 
     enum CodingKeys: String, CodingKey {
         case success
@@ -778,7 +785,6 @@ public struct ExternalInboxListResponse: Codable {
         case channels
         case threads
         case totalUnread = "total_unread"
-        case readOnly = "read_only"
     }
 }
 
@@ -789,21 +795,6 @@ public struct ExternalThreadResponse: Codable {
     public let thread: ExternalThread?
     public let messages: [ExternalMessage]?
     public let events: [ExternalEvent]?
-    public let agents: [ExternalAgent]?
-    public let canWrite: Bool?
-    public let readOnly: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case success
-        case error
-        case channel
-        case thread
-        case messages
-        case events
-        case agents
-        case canWrite = "can_write"
-        case readOnly = "read_only"
-    }
 }
 
 public struct ExternalTemplatesResponse: Codable {
@@ -816,15 +807,13 @@ public struct ExternalActionResponse: Codable {
     public let success: Bool
     public let error: String?
     public let threadId: String?
-    public let thread: ExternalThread?
-    public let message: ExternalMessage?
+    public let unconfirmed: Bool
 
     enum CodingKeys: String, CodingKey {
         case success
         case error
         case threadId = "thread_id"
-        case thread
-        case message
+        case unconfirmed
     }
 
     public init(from decoder: Decoder) throws {
@@ -832,8 +821,7 @@ public struct ExternalActionResponse: Codable {
         self.success = (try? c.decodeIfPresent(Bool.self, forKey: .success)) ?? false
         self.error = try? c.decodeIfPresent(String.self, forKey: .error)
         self.threadId = decodeFlexibleString(from: c, forKey: .threadId)
-        self.thread = try? c.decodeIfPresent(ExternalThread.self, forKey: .thread)
-        self.message = try? c.decodeIfPresent(ExternalMessage.self, forKey: .message)
+        self.unconfirmed = (try? c.decodeIfPresent(Bool.self, forKey: .unconfirmed)) ?? false
     }
 }
 

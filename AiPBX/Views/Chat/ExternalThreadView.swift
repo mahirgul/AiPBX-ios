@@ -40,9 +40,6 @@ public struct ExternalThreadView: View {
     @State private var thread: ExternalThread? = nil
     @State private var messages: [ExternalMessage] = []
     @State private var events: [ExternalEvent] = []
-    @State private var agents: [ExternalAgent] = []
-    @State private var canWrite: Bool = true
-    @State private var readOnly: Bool = false
     @State private var isLoading: Bool = true
     @State private var isSending: Bool = false
     @State private var inputText: String = ""
@@ -72,6 +69,19 @@ public struct ExternalThreadView: View {
 
     private var activeThread: ExternalThread? {
         thread ?? initialThread
+    }
+
+    private var readOnly: Bool {
+        appState.isExternalReadOnly
+    }
+
+    private var agents: [ExternalAgent] {
+        activeThread?.agents ?? []
+    }
+
+    private var canWrite: Bool {
+        guard !readOnly, let t = activeThread else { return !readOnly }
+        return t.status != "closed" && t.windowOpen
     }
 
     private var channelColor: Color {
@@ -169,7 +179,7 @@ public struct ExternalThreadView: View {
                 .background(Color(.systemGray6))
             }
 
-            if !readOnly && canWrite && (activeThread?.windowOpen ?? true) {
+            if !readOnly && canWrite {
                 Divider()
                 composerBar
             }
@@ -304,7 +314,7 @@ public struct ExternalThreadView: View {
             }
 
             VStack(alignment: .leading, spacing: 1) {
-                let chName = channelInfo?.label ?? activeThread?.channelLabel ?? channelSlug
+                let chName = channelInfo?.label ?? (activeThread?.channelLabel.isEmpty == false ? activeThread!.channelLabel : channelSlug)
                 let accLabel = activeThread?.accountLabel ?? ""
                 Text(accLabel.isEmpty ? chName : "\(chName) · \(accLabel)")
                     .font(.caption.weight(.semibold))
@@ -345,7 +355,7 @@ public struct ExternalThreadView: View {
         if t.status == "closed" {
             return L("Closed")
         }
-        if let assigned = t.assignedUserName, !assigned.isEmpty {
+        if let assigned = t.assignedAgentName, !assigned.isEmpty {
             return L("Assigned to %@", assigned)
         }
         return L("Open")
@@ -381,7 +391,7 @@ public struct ExternalThreadView: View {
         Menu {
             if !readOnly, let ch = channelInfo {
                 if ch.supports("claim"),
-                   activeThread?.status != "open" || activeThread?.assignedUserId != appState.userProfile?.id {
+                   activeThread?.status != "assigned" || activeThread?.assignedUserId != appState.userProfile?.id {
                     Button(action: { runAction(op: "claim") }) {
                         Label(L("Claim"), systemImage: "hand.raised")
                     }
@@ -391,7 +401,7 @@ public struct ExternalThreadView: View {
                         Label(L("Transfer"), systemImage: "arrow.right.arrow.left")
                     }
                 }
-                if ch.supports("release"), activeThread?.status == "open" {
+                if ch.supports("release"), activeThread?.status == "assigned" {
                     Button(action: { runAction(op: "release") }) {
                         Label(L("Release to Queue"), systemImage: "tray.and.arrow.up")
                     }
@@ -401,7 +411,7 @@ public struct ExternalThreadView: View {
                         Label(L("Close Conversation"), systemImage: "checkmark.circle")
                     }
                 }
-                if ch.supports("templates"), activeThread?.accountId != nil {
+                if ch.supports("templates"), activeThread?.accountId.isEmpty == false {
                     Button(action: openTemplateSheet) {
                         Label(L("Send Template"), systemImage: "doc.text")
                     }
@@ -434,7 +444,7 @@ public struct ExternalThreadView: View {
                 .disabled(isSending)
             }
 
-            if channelInfo?.supports("templates") == true, activeThread?.accountId != nil {
+            if channelInfo?.supports("templates") == true, activeThread?.accountId.isEmpty == false {
                 Button(action: openTemplateSheet) {
                     Image(systemName: "doc.text")
                         .font(.system(size: 18, weight: .medium))
@@ -474,8 +484,8 @@ public struct ExternalThreadView: View {
             if msg.isOutgoing { Spacer(minLength: 48) }
 
             VStack(alignment: msg.isOutgoing ? .trailing : .leading, spacing: 4) {
-                if msg.isOutgoing, let author = msg.authorName, !author.isEmpty {
-                    Text(author)
+                if msg.isOutgoing, !msg.sender.isEmpty {
+                    Text(msg.sender)
                         .font(.caption2.weight(.semibold))
                         .foregroundColor(.secondary)
                 }
@@ -504,15 +514,15 @@ public struct ExternalThreadView: View {
                         .disabled(downloadingMessageId != nil)
                     }
 
-                    if let body = msg.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(body)
+                    if !msg.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(msg.body)
                             .font(.body)
                             .foregroundColor(msg.isOutgoing ? .white : .primary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    if let err = msg.errorText, !err.isEmpty {
-                        Text(err)
+                    if !msg.errorDetail.isEmpty {
+                        Text(msg.errorDetail)
                             .font(.caption2)
                             .foregroundColor(msg.isOutgoing ? Color.yellow : Color.red)
                     }
@@ -522,10 +532,10 @@ public struct ExternalThreadView: View {
                             .font(.caption2)
                             .foregroundColor(msg.isOutgoing ? Color.white.opacity(0.8) : .secondary)
 
-                        if msg.isOutgoing, let st = msg.status, !st.isEmpty {
-                            Text(statusSymbol(st))
+                        if msg.isOutgoing, !msg.status.isEmpty {
+                            Text(statusSymbol(msg.status))
                                 .font(.caption2)
-                                .foregroundColor(st.lowercased() == "failed" ? Color.yellow : Color.white.opacity(0.85))
+                                .foregroundColor(msg.status.lowercased() == "failed" ? Color.yellow : Color.white.opacity(0.85))
                         }
                     }
                 }
@@ -557,38 +567,32 @@ public struct ExternalThreadView: View {
 
     private func formatEventText(_ evt: ExternalEvent) -> String {
         var parts: [String] = []
-        if let actor = evt.actorName, !actor.isEmpty {
-            parts.append(actor)
-        }
-        let detail = evt.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !detail.isEmpty {
-            parts.append(detail)
-        } else if !evt.type.isEmpty {
-            parts.append(evt.type.replacingOccurrences(of: "_", with: " "))
-        }
+        if !evt.actor.isEmpty { parts.append(evt.actor) }
+        if !evt.eventType.isEmpty { parts.append(evt.eventType.replacingOccurrences(of: "_", with: " ")) }
+        if !evt.target.isEmpty { parts.append("→ \(evt.target)") }
+        if !evt.note.isEmpty { parts.append(evt.note) }
         let ts = ExternalChannelUi.shortTimestamp(evt.createdAt)
-        if !ts.isEmpty {
-            parts.append(ts)
-        }
+        if !ts.isEmpty { parts.append(ts) }
         return parts.joined(separator: " · ")
     }
 
     private func mediaIconName(_ msg: ExternalMessage) -> String {
-        let mime = (msg.mediaMime ?? "").lowercased()
-        let kind = msg.kind.lowercased()
-        if kind == "image" || mime.hasPrefix("image/") { return "photo" }
-        if kind == "audio" || mime.hasPrefix("audio/") { return "waveform" }
-        if kind == "video" || mime.hasPrefix("video/") { return "video" }
+        let kind = msg.msgType.lowercased()
+        let lowerName = msg.filename.lowercased()
+        if kind == "image" || lowerName.hasSuffix(".jpg") || lowerName.hasSuffix(".jpeg") || lowerName.hasSuffix(".png") || lowerName.hasSuffix(".webp") {
+            return "photo"
+        }
+        if kind == "audio" || kind == "voice" { return "waveform" }
+        if kind == "video" { return "video" }
         return "doc.fill"
     }
 
     private func attachmentDisplayName(_ msg: ExternalMessage) -> String {
-        if let name = msg.mediaName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return name
-        }
-        switch msg.kind.lowercased() {
+        let trimmed = msg.filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        switch msg.msgType.lowercased() {
         case "image": return L("Image")
-        case "audio": return L("Audio")
+        case "audio", "voice": return L("Audio")
         case "video": return L("Video")
         default: return L("Attachment")
         }
@@ -625,9 +629,6 @@ public struct ExternalThreadView: View {
             self.thread = res.thread ?? self.thread
             self.messages = res.messages ?? []
             self.events = res.events ?? []
-            self.agents = res.agents ?? []
-            self.canWrite = res.canWrite ?? res.thread?.canWrite ?? true
-            self.readOnly = res.readOnly ?? false
             self.isLoading = false
         } catch {
             self.isLoading = false
@@ -653,10 +654,10 @@ public struct ExternalThreadView: View {
                     token: token,
                     channel: channelSlug,
                     threadId: threadId,
+                    requestId: nonce,
+                    text: bodyText,
                     accountId: activeThread?.accountId,
-                    peerId: activeThread?.peerId,
-                    body: bodyText,
-                    requestNonce: nonce,
+                    peer: activeThread?.peerId,
                     fileData: fileData,
                     fileName: fileName,
                     mimeType: mimeType
@@ -688,12 +689,12 @@ public struct ExternalThreadView: View {
                     token: token,
                     channel: channelSlug,
                     threadId: threadId,
+                    requestId: nonce,
                     accountId: activeThread?.accountId,
-                    peerId: activeThread?.peerId,
-                    templateName: template.name,
-                    templateLanguage: template.language,
-                    templateParams: params,
-                    requestNonce: nonce
+                    peer: activeThread?.peerId,
+                    template: template.name,
+                    language: template.language,
+                    variables: params
                 )
                 await MainActor.run { isSending = false }
                 await loadThread(silent: true)
@@ -742,8 +743,8 @@ public struct ExternalThreadView: View {
                     token: token,
                     channel: channelSlug,
                     threadId: threadId,
-                    op: op,
-                    targetUserId: targetUserId
+                    action: op,
+                    targetUserId: targetUserId ?? 0
                 )
                 await loadThread(silent: true)
                 await appState.refreshExternalInbox()
@@ -757,6 +758,7 @@ public struct ExternalThreadView: View {
 
     private func openAttachment(_ msg: ExternalMessage) {
         guard let token = appState.token, !appState.baseUrl.isEmpty else { return }
+        let mid = msg.mediaId.isEmpty ? msg.id : msg.mediaId
         downloadingMessageId = msg.id
         Task {
             do {
@@ -764,7 +766,7 @@ public struct ExternalThreadView: View {
                     baseUrl: appState.baseUrl,
                     token: token,
                     channel: channelSlug,
-                    messageId: msg.id
+                    mediaId: mid
                 )
                 if file.mimeType.lowercased().hasPrefix("image/"), let img = UIImage(data: file.data) {
                     await MainActor.run {

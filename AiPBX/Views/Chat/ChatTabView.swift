@@ -37,7 +37,7 @@ public struct ChatTabView: View {
     }
 
     private var canCreateExternalChat: Bool {
-        !appState.externalReadOnly && appState.externalChannels.contains {
+        !appState.isExternalReadOnly && appState.externalChannels.contains {
             $0.supports("new_conversation") && !$0.accounts.isEmpty
         }
     }
@@ -60,7 +60,7 @@ public struct ChatTabView: View {
             }
             switch externalStatusFilter {
             case "mine":
-                if t.status != "open" || t.assignedUserId != myId { return false }
+                if t.status != "assigned" || (myId > 0 && t.assignedUserId != myId) { return false }
             case "unassigned":
                 if t.status != "unassigned" { return false }
             case "closed":
@@ -70,11 +70,11 @@ public struct ChatTabView: View {
             }
             if !query.isEmpty {
                 let hay = [
-                    t.peerName ?? "",
+                    t.peerName,
                     t.peerId,
-                    t.lastPreview ?? "",
-                    t.channelLabel ?? "",
-                    t.accountLabel ?? ""
+                    t.lastPreview,
+                    t.channelLabel,
+                    t.accountLabel
                 ].joined(separator: " ").lowercased()
                 if !hay.contains(query) { return false }
             }
