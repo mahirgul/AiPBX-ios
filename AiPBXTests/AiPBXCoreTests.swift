@@ -247,4 +247,145 @@ final class AiPBXCoreTests: XCTestCase {
         SessionStore.clearIfFreshInstall(defaults: defaults)
         XCTAssertTrue(defaults.bool(forKey: "aipbx_has_launched_v1"))
     }
+
+    func testFeatureSettingsDecodesExternalChannelsAndHandlesLegacyPayload() throws {
+        let legacyJson = """
+        {
+          "extension": "1001",
+          "dnd_enabled": false
+        }
+        """.data(using: .utf8)!
+        let legacy = try JSONDecoder().decode(FeatureSettings.self, from: legacyJson)
+        XCTAssertNil(legacy.externalChannels)
+
+        let fullJson = """
+        {
+          "extension": "1001",
+          "dnd_enabled": true,
+          "external_channels": [
+            {
+              "slug": "whatsapp",
+              "label": "WhatsApp",
+              "icon": "whatsapp",
+              "color": "#25D366",
+              "capabilities": ["attachments", "templates", "claim", "new_conversation"],
+              "accounts": [
+                { "id": 5, "label": "Support WA", "handle": "+905551112233" }
+              ]
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let full = try JSONDecoder().decode(FeatureSettings.self, from: fullJson)
+        XCTAssertEqual(full.externalChannels?.count, 1)
+        XCTAssertEqual(full.externalChannels?.first?.slug, "whatsapp")
+        XCTAssertEqual(full.externalChannels?.first?.accounts.first?.id, "5")
+        XCTAssertTrue(full.externalChannels?.first?.supports("templates") == true)
+        XCTAssertFalse(full.externalChannels?.first?.supports("unknown") == true)
+    }
+
+    func testExternalInboxListAndThreadResponsesDecodeCleanly() throws {
+        let listJson = """
+        {
+          "success": true,
+          "total_unread": 3,
+          "read_only": false,
+          "channels": [
+            {
+              "slug": "telegram",
+              "label": "Telegram",
+              "icon": "telegram",
+              "color": "#0088CC",
+              "capabilities": ["attachments", "claim", "close"],
+              "accounts": [{ "id": "2", "label": "Sales Bot", "handle": "@sales_bot" }]
+            }
+          ],
+          "threads": [
+            {
+              "channel": "telegram",
+              "channel_label": "Telegram",
+              "channel_icon": "telegram",
+              "channel_color": "#0088CC",
+              "thread_id": "42",
+              "account_id": "2",
+              "account_label": "Sales Bot",
+              "peer_id": "998877",
+              "peer_name": "Jane Doe",
+              "status": "unassigned",
+              "assigned_user_id": null,
+              "unread_count": 3,
+              "last_preview": "Hello support",
+              "last_message_at": "2026-12-25 14:30:00",
+              "window_open": true,
+              "can_write": true
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let list = try JSONDecoder().decode(ExternalInboxListResponse.self, from: listJson)
+        XCTAssertTrue(list.success)
+        XCTAssertEqual(list.totalUnread, 3)
+        XCTAssertEqual(list.threads?.first?.id, "telegram:42")
+        XCTAssertEqual(list.threads?.first?.displayPeerName, "Jane Doe")
+        XCTAssertEqual(list.threads?.first?.status, "unassigned")
+
+        let threadJson = """
+        {
+          "success": true,
+          "can_write": false,
+          "read_only": false,
+          "thread": {
+            "channel": "whatsapp",
+            "thread_id": 77,
+            "account_id": 5,
+            "peer_id": "+905551234567",
+            "status": "open",
+            "window_open": false,
+            "can_write": false
+          },
+          "messages": [
+            {
+              "id": 9001,
+              "direction": "in",
+              "kind": "image",
+              "body": "Receipt",
+              "has_media": true,
+              "media_mime": "image/jpeg",
+              "media_name": "receipt.jpg",
+              "created_at": "2026-12-25 14:31:00"
+            }
+          ],
+          "events": [
+            {
+              "id": 10,
+              "type": "claimed",
+              "actor_name": "Alice",
+              "detail": "Claimed conversation",
+              "created_at": "2026-12-25 14:32:00"
+            }
+          ],
+          "agents": [
+            { "id": 7, "name": "Alice" }
+          ]
+        }
+        """.data(using: .utf8)!
+        let detail = try JSONDecoder().decode(ExternalThreadResponse.self, from: threadJson)
+        XCTAssertTrue(detail.success)
+        XCTAssertEqual(detail.thread?.threadId, "77")
+        XCTAssertEqual(detail.thread?.windowOpen, false)
+        XCTAssertEqual(detail.messages?.first?.id, "9001")
+        XCTAssertEqual(detail.messages?.first?.hasMedia, true)
+        XCTAssertEqual(detail.events?.first?.actorName, "Alice")
+        XCTAssertEqual(detail.agents?.first?.name, "Alice")
+    }
+
+    func testExternalChannelUiHelpers() {
+        XCTAssertEqual(ExternalChannelUi.countTemplatePlaceholders("Hello {{1}}, order {{2}} ready ({{1}})"), 2)
+        XCTAssertEqual(ExternalChannelUi.countTemplatePlaceholders("Plain message"), 0)
+        XCTAssertEqual(ExternalChannelUi.shortTimestamp("2026-12-25 14:35:00"), "14:35")
+        XCTAssertEqual(ExternalChannelUi.shortTimestamp("2026-12-25T09:05:12Z"), "09:05")
+        XCTAssertEqual(ExternalChannelUi.newRequestNonce().count, 32)
+        XCTAssertNotNil(ExternalChannelUi.parseHexColor("#25D366"))
+        XCTAssertNil(ExternalChannelUi.parseHexColor("invalid"))
+    }
 }

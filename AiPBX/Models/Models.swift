@@ -404,6 +404,7 @@ public struct FeatureSettings: Codable {
     public var video: VideoSettings?
     public var chatCalls: Bool?
     public var chatDeleteWindowMinutes: Int?
+    public var externalChannels: [ExternalChannelInfo]?
 
     enum CodingKeys: String, CodingKey {
         case extensionNumber = "extension"
@@ -416,6 +417,435 @@ public struct FeatureSettings: Codable {
         case video
         case chatCalls = "chat_calls"
         case chatDeleteWindowMinutes = "chat_delete_window_minutes"
+        case externalChannels = "external_channels"
+    }
+}
+
+// MARK: - External Inbox Models (WhatsApp, Telegram, Messenger, SMS, ...)
+
+private func decodeFlexibleString<K: CodingKey>(
+    from container: KeyedDecodingContainer<K>,
+    forKey key: K
+) -> String? {
+    if let str = try? container.decodeIfPresent(String.self, forKey: key) {
+        return str
+    }
+    if let intVal = try? container.decodeIfPresent(Int64.self, forKey: key) {
+        return String(intVal)
+    }
+    return nil
+}
+
+public struct ExternalChannelAccount: Codable, Identifiable, Hashable {
+    public let id: String
+    public let label: String
+    public let handle: String?
+
+    public init(id: String, label: String, handle: String? = nil) {
+        self.id = id
+        self.label = label
+        self.handle = handle
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case label
+        case handle
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = decodeFlexibleString(from: c, forKey: .id) ?? ""
+        self.label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? ""
+        self.handle = try? c.decodeIfPresent(String.self, forKey: .handle)
+    }
+}
+
+public struct ExternalChannelInfo: Codable, Identifiable, Hashable {
+    public var id: String { slug }
+    public let slug: String
+    public let label: String
+    public let icon: String
+    public let color: String
+    public let capabilities: [String]
+    public let accounts: [ExternalChannelAccount]
+
+    public func supports(_ capability: String) -> Bool {
+        capabilities.contains(capability)
+    }
+
+    public init(
+        slug: String,
+        label: String,
+        icon: String = "chat",
+        color: String = "#2563EB",
+        capabilities: [String] = [],
+        accounts: [ExternalChannelAccount] = []
+    ) {
+        self.slug = slug
+        self.label = label
+        self.icon = icon
+        self.color = color
+        self.capabilities = capabilities
+        self.accounts = accounts
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case slug
+        case label
+        case icon
+        case color
+        case capabilities
+        case accounts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.slug = (try? c.decode(String.self, forKey: .slug)) ?? ""
+        self.label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? slug
+        self.icon = (try? c.decodeIfPresent(String.self, forKey: .icon)) ?? "chat"
+        self.color = (try? c.decodeIfPresent(String.self, forKey: .color)) ?? "#2563EB"
+        self.capabilities = (try? c.decodeIfPresent([String].self, forKey: .capabilities)) ?? []
+        self.accounts = (try? c.decodeIfPresent([ExternalChannelAccount].self, forKey: .accounts)) ?? []
+    }
+}
+
+public struct ExternalAgent: Codable, Identifiable, Hashable {
+    public let id: Int
+    public let name: String
+
+    public init(id: Int, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+public struct ExternalThread: Codable, Identifiable, Hashable {
+    public var id: String { "\(channel):\(threadId)" }
+    public let channel: String
+    public let channelLabel: String?
+    public let channelIcon: String?
+    public let channelColor: String?
+    public let threadId: String
+    public let accountId: String?
+    public let accountLabel: String?
+    public let peerId: String
+    public let peerName: String?
+    public let status: String
+    public let assignedUserId: Int?
+    public let assignedUserName: String?
+    public let unreadCount: Int
+    public let lastPreview: String?
+    public let lastMessageAt: String?
+    public let windowOpen: Bool
+    public let windowClosesAt: String?
+    public let canWrite: Bool
+
+    public var displayPeerName: String {
+        if let name = peerName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return name
+        }
+        return peerId
+    }
+
+    public init(
+        channel: String,
+        channelLabel: String? = nil,
+        channelIcon: String? = nil,
+        channelColor: String? = nil,
+        threadId: String,
+        accountId: String? = nil,
+        accountLabel: String? = nil,
+        peerId: String,
+        peerName: String? = nil,
+        status: String = "open",
+        assignedUserId: Int? = nil,
+        assignedUserName: String? = nil,
+        unreadCount: Int = 0,
+        lastPreview: String? = nil,
+        lastMessageAt: String? = nil,
+        windowOpen: Bool = true,
+        windowClosesAt: String? = nil,
+        canWrite: Bool = true
+    ) {
+        self.channel = channel
+        self.channelLabel = channelLabel
+        self.channelIcon = channelIcon
+        self.channelColor = channelColor
+        self.threadId = threadId
+        self.accountId = accountId
+        self.accountLabel = accountLabel
+        self.peerId = peerId
+        self.peerName = peerName
+        self.status = status
+        self.assignedUserId = assignedUserId
+        self.assignedUserName = assignedUserName
+        self.unreadCount = unreadCount
+        self.lastPreview = lastPreview
+        self.lastMessageAt = lastMessageAt
+        self.windowOpen = windowOpen
+        self.windowClosesAt = windowClosesAt
+        self.canWrite = canWrite
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case channel
+        case channelLabel = "channel_label"
+        case channelIcon = "channel_icon"
+        case channelColor = "channel_color"
+        case threadId = "thread_id"
+        case accountId = "account_id"
+        case accountLabel = "account_label"
+        case peerId = "peer_id"
+        case peerName = "peer_name"
+        case status
+        case assignedUserId = "assigned_user_id"
+        case assignedUserName = "assigned_user_name"
+        case unreadCount = "unread_count"
+        case lastPreview = "last_preview"
+        case lastMessageAt = "last_message_at"
+        case windowOpen = "window_open"
+        case windowClosesAt = "window_closes_at"
+        case canWrite = "can_write"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.channel = (try? c.decodeIfPresent(String.self, forKey: .channel)) ?? ""
+        self.channelLabel = try? c.decodeIfPresent(String.self, forKey: .channelLabel)
+        self.channelIcon = try? c.decodeIfPresent(String.self, forKey: .channelIcon)
+        self.channelColor = try? c.decodeIfPresent(String.self, forKey: .channelColor)
+        self.threadId = decodeFlexibleString(from: c, forKey: .threadId) ?? ""
+        self.accountId = decodeFlexibleString(from: c, forKey: .accountId)
+        self.accountLabel = try? c.decodeIfPresent(String.self, forKey: .accountLabel)
+        self.peerId = decodeFlexibleString(from: c, forKey: .peerId) ?? ""
+        self.peerName = try? c.decodeIfPresent(String.self, forKey: .peerName)
+        self.status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? "open"
+        self.assignedUserId = try? c.decodeIfPresent(Int.self, forKey: .assignedUserId)
+        self.assignedUserName = try? c.decodeIfPresent(String.self, forKey: .assignedUserName)
+        self.unreadCount = (try? c.decodeIfPresent(Int.self, forKey: .unreadCount)) ?? 0
+        self.lastPreview = try? c.decodeIfPresent(String.self, forKey: .lastPreview)
+        self.lastMessageAt = try? c.decodeIfPresent(String.self, forKey: .lastMessageAt)
+        self.windowOpen = (try? c.decodeIfPresent(Bool.self, forKey: .windowOpen)) ?? true
+        self.windowClosesAt = try? c.decodeIfPresent(String.self, forKey: .windowClosesAt)
+        self.canWrite = (try? c.decodeIfPresent(Bool.self, forKey: .canWrite)) ?? true
+    }
+}
+
+public struct ExternalMessage: Codable, Identifiable, Hashable {
+    public let id: String
+    public let direction: String
+    public let kind: String
+    public let body: String?
+    public let status: String?
+    public let errorText: String?
+    public let authorName: String?
+    public let hasMedia: Bool
+    public let mediaMime: String?
+    public let mediaName: String?
+    public let mediaSize: Int64?
+    public let createdAt: String
+
+    public var isOutgoing: Bool {
+        direction.lowercased() == "out"
+    }
+
+    public init(
+        id: String,
+        direction: String = "in",
+        kind: String = "text",
+        body: String? = nil,
+        status: String? = nil,
+        errorText: String? = nil,
+        authorName: String? = nil,
+        hasMedia: Bool = false,
+        mediaMime: String? = nil,
+        mediaName: String? = nil,
+        mediaSize: Int64? = nil,
+        createdAt: String = ""
+    ) {
+        self.id = id
+        self.direction = direction
+        self.kind = kind
+        self.body = body
+        self.status = status
+        self.errorText = errorText
+        self.authorName = authorName
+        self.hasMedia = hasMedia
+        self.mediaMime = mediaMime
+        self.mediaName = mediaName
+        self.mediaSize = mediaSize
+        self.createdAt = createdAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case direction
+        case kind
+        case body
+        case status
+        case errorText = "error_text"
+        case authorName = "author_name"
+        case hasMedia = "has_media"
+        case mediaMime = "media_mime"
+        case mediaName = "media_name"
+        case mediaSize = "media_size"
+        case createdAt = "created_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = decodeFlexibleString(from: c, forKey: .id) ?? ""
+        self.direction = (try? c.decodeIfPresent(String.self, forKey: .direction)) ?? "in"
+        self.kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? "text"
+        self.body = try? c.decodeIfPresent(String.self, forKey: .body)
+        self.status = try? c.decodeIfPresent(String.self, forKey: .status)
+        self.errorText = try? c.decodeIfPresent(String.self, forKey: .errorText)
+        self.authorName = try? c.decodeIfPresent(String.self, forKey: .authorName)
+        self.hasMedia = (try? c.decodeIfPresent(Bool.self, forKey: .hasMedia)) ?? false
+        self.mediaMime = try? c.decodeIfPresent(String.self, forKey: .mediaMime)
+        self.mediaName = try? c.decodeIfPresent(String.self, forKey: .mediaName)
+        self.mediaSize = try? c.decodeIfPresent(Int64.self, forKey: .mediaSize)
+        self.createdAt = (try? c.decodeIfPresent(String.self, forKey: .createdAt)) ?? ""
+    }
+}
+
+public struct ExternalEvent: Codable, Identifiable, Hashable {
+    public let id: String
+    public let type: String
+    public let actorName: String?
+    public let detail: String?
+    public let createdAt: String
+
+    public init(
+        id: String,
+        type: String,
+        actorName: String? = nil,
+        detail: String? = nil,
+        createdAt: String = ""
+    ) {
+        self.id = id
+        self.type = type
+        self.actorName = actorName
+        self.detail = detail
+        self.createdAt = createdAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case type
+        case actorName = "actor_name"
+        case detail
+        case createdAt = "created_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = decodeFlexibleString(from: c, forKey: .id) ?? ""
+        self.type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? ""
+        self.actorName = try? c.decodeIfPresent(String.self, forKey: .actorName)
+        self.detail = try? c.decodeIfPresent(String.self, forKey: .detail)
+        self.createdAt = (try? c.decodeIfPresent(String.self, forKey: .createdAt)) ?? ""
+    }
+}
+
+public struct ExternalTemplate: Codable, Identifiable, Hashable {
+    public var id: String { "\(name)|\(language)" }
+    public let name: String
+    public let language: String
+    public let category: String?
+    public let body: String?
+
+    public init(name: String, language: String = "en_US", category: String? = nil, body: String? = nil) {
+        self.name = name
+        self.language = language
+        self.category = category
+        self.body = body
+    }
+}
+
+public struct ExternalInboxListResponse: Codable {
+    public let success: Bool
+    public let error: String?
+    public let channels: [ExternalChannelInfo]?
+    public let threads: [ExternalThread]?
+    public let totalUnread: Int?
+    public let readOnly: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case error
+        case channels
+        case threads
+        case totalUnread = "total_unread"
+        case readOnly = "read_only"
+    }
+}
+
+public struct ExternalThreadResponse: Codable {
+    public let success: Bool
+    public let error: String?
+    public let channel: ExternalChannelInfo?
+    public let thread: ExternalThread?
+    public let messages: [ExternalMessage]?
+    public let events: [ExternalEvent]?
+    public let agents: [ExternalAgent]?
+    public let canWrite: Bool?
+    public let readOnly: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case error
+        case channel
+        case thread
+        case messages
+        case events
+        case agents
+        case canWrite = "can_write"
+        case readOnly = "read_only"
+    }
+}
+
+public struct ExternalTemplatesResponse: Codable {
+    public let success: Bool
+    public let error: String?
+    public let templates: [ExternalTemplate]?
+}
+
+public struct ExternalActionResponse: Codable {
+    public let success: Bool
+    public let error: String?
+    public let threadId: String?
+    public let thread: ExternalThread?
+    public let message: ExternalMessage?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case error
+        case threadId = "thread_id"
+        case thread
+        case message
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.success = (try? c.decodeIfPresent(Bool.self, forKey: .success)) ?? false
+        self.error = try? c.decodeIfPresent(String.self, forKey: .error)
+        self.threadId = decodeFlexibleString(from: c, forKey: .threadId)
+        self.thread = try? c.decodeIfPresent(ExternalThread.self, forKey: .thread)
+        self.message = try? c.decodeIfPresent(ExternalMessage.self, forKey: .message)
+    }
+}
+
+public struct ExternalAttachmentData {
+    public let data: Data
+    public let mimeType: String
+    public let fileName: String
+
+    public init(data: Data, mimeType: String, fileName: String) {
+        self.data = data
+        self.mimeType = mimeType
+        self.fileName = fileName
     }
 }
 

@@ -37,6 +37,10 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     @Published public var contacts: [ContactItem] = []
     @Published public var conversations: [ChatConversation] = []
     @Published public var features: FeatureSettings? = nil
+    @Published public var externalChannels: [ExternalChannelInfo] = []
+    @Published public var externalThreads: [ExternalThread] = []
+    @Published public var externalTotalUnread: Int = 0
+    @Published public var externalReadOnly: Bool = false
     @Published public var voicemailMessages: [VoicemailMessage] = []
     @Published public var newVoicemailCount: Int = 0
 
@@ -381,6 +385,10 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         contacts.removeAll()
         conversations.removeAll()
         features = nil
+        externalChannels.removeAll()
+        externalThreads.removeAll()
+        externalTotalUnread = 0
+        externalReadOnly = false
         voicemailMessages.removeAll()
         newVoicemailCount = 0
         callStatus = .idle
@@ -496,12 +504,38 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         if let featRes = try? await featTask {
             guard isCurrentSession(gen, serverUrl: url, token: token) else { return }
             self.features = featRes
+            let channels = featRes.externalChannels ?? []
+            self.externalChannels = channels
+            if channels.isEmpty {
+                self.externalThreads = []
+                self.externalTotalUnread = 0
+                self.externalReadOnly = false
+            }
         }
         if let vmRes = try? await vmTask {
             guard isCurrentSession(gen, serverUrl: url, token: token) else { return }
             let msgs = vmRes.messages ?? []
             self.voicemailMessages = msgs
             self.newVoicemailCount = vmRes.newCount ?? msgs.filter { $0.isNew }.count
+        }
+        if !self.externalChannels.isEmpty {
+            await refreshExternalInbox()
+        }
+    }
+
+    public func refreshExternalInbox() async {
+        guard let token = token, !externalChannels.isEmpty else { return }
+        let gen = sessionGeneration
+        let url = baseUrl
+        if let res = try? await ApiClient.shared.getExternalInbox(baseUrl: url, token: token) {
+            guard isCurrentSession(gen, serverUrl: url, token: token) else { return }
+            if let ch = res.channels {
+                self.externalChannels = ch
+            }
+            let threads = res.threads ?? []
+            self.externalThreads = threads
+            self.externalTotalUnread = res.totalUnread ?? threads.reduce(0) { $0 + $1.unreadCount }
+            self.externalReadOnly = res.readOnly ?? false
         }
     }
 

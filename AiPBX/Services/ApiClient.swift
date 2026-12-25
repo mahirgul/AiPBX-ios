@@ -1181,4 +1181,276 @@ public final class ApiClient {
 
         _ = try await session.data(for: request)
     }
+
+    // MARK: - External Inbox APIs (WhatsApp, Telegram, Messenger, SMS, ...)
+
+    public func getExternalInbox(
+        baseUrl: String,
+        token: String,
+        channel: String = "all",
+        status: String = "all",
+        search: String = "",
+        limit: Int = 80
+    ) async throws -> ExternalInboxListResponse {
+        let base = cleanUrl(baseUrl)
+        var queryItems = [
+            URLQueryItem(name: "action", value: "list"),
+            URLQueryItem(name: "channel", value: channel),
+            URLQueryItem(name: "status", value: status),
+            URLQueryItem(name: "limit", value: "\(limit)")
+        ]
+        let trimmedSearch = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedSearch.isEmpty {
+            queryItems.append(URLQueryItem(name: "q", value: trimmedSearch))
+        }
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/external_inbox.php", queryItems: queryItems) else {
+            throw ApiError.invalidUrl
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 500
+        let decoded = try? JSONDecoder().decode(ExternalInboxListResponse.self, from: data)
+        guard (200...299).contains(statusCode), let res = decoded, res.success else {
+            throw ApiError.custom(decoded?.error ?? L("Could not load external chats"))
+        }
+        return res
+    }
+
+    public func getExternalThread(
+        baseUrl: String,
+        token: String,
+        channel: String,
+        threadId: String,
+        limit: Int = 100
+    ) async throws -> ExternalThreadResponse {
+        let base = cleanUrl(baseUrl)
+        guard let url = httpsEndpoint(
+            baseUrl: baseUrl,
+            path: "/api/mobile/external_inbox.php",
+            queryItems: [
+                URLQueryItem(name: "action", value: "thread"),
+                URLQueryItem(name: "channel", value: channel),
+                URLQueryItem(name: "thread_id", value: threadId),
+                URLQueryItem(name: "limit", value: "\(limit)")
+            ]
+        ) else {
+            throw ApiError.invalidUrl
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 500
+        let decoded = try? JSONDecoder().decode(ExternalThreadResponse.self, from: data)
+        guard (200...299).contains(statusCode), let res = decoded, res.success else {
+            throw ApiError.custom(decoded?.error ?? L("Could not get messages"))
+        }
+        return res
+    }
+
+    public func getExternalTemplates(
+        baseUrl: String,
+        token: String,
+        channel: String,
+        accountId: String
+    ) async throws -> [ExternalTemplate] {
+        let base = cleanUrl(baseUrl)
+        guard let url = httpsEndpoint(
+            baseUrl: baseUrl,
+            path: "/api/mobile/external_inbox.php",
+            queryItems: [
+                URLQueryItem(name: "action", value: "templates"),
+                URLQueryItem(name: "channel", value: channel),
+                URLQueryItem(name: "account_id", value: accountId)
+            ]
+        ) else {
+            throw ApiError.invalidUrl
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 500
+        let decoded = try? JSONDecoder().decode(ExternalTemplatesResponse.self, from: data)
+        guard (200...299).contains(statusCode), let res = decoded, res.success else {
+            throw ApiError.custom(decoded?.error ?? L("No templates available"))
+        }
+        return res.templates ?? []
+    }
+
+    public func downloadExternalAttachment(
+        baseUrl: String,
+        token: String,
+        channel: String,
+        messageId: String
+    ) async throws -> ExternalAttachmentData {
+        let base = cleanUrl(baseUrl)
+        guard let url = httpsEndpoint(
+            baseUrl: baseUrl,
+            path: "/api/mobile/external_inbox.php",
+            queryItems: [
+                URLQueryItem(name: "action", value: "attachment"),
+                URLQueryItem(name: "channel", value: channel),
+                URLQueryItem(name: "message_id", value: messageId)
+            ]
+        ) else {
+            throw ApiError.invalidUrl
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let httpResponse = response as? HTTPURLResponse
+        let statusCode = httpResponse?.statusCode ?? 500
+        guard (200...299).contains(statusCode), !data.isEmpty else {
+            let errObj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let errMsg = (errObj?["error"] as? String) ?? L("Could not download attachment")
+            throw ApiError.custom(errMsg)
+        }
+
+        let rawContentType = httpResponse?.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+        let mimeType = rawContentType.split(separator: ";").first.map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? "application/octet-stream"
+
+        var fileName = "attachment"
+        if let disp = httpResponse?.value(forHTTPHeaderField: "Content-Disposition"),
+           let range = disp.range(of: #"filename="?([^";\r\n]+)"?"#, options: .regularExpression) {
+            let matched = String(disp[range])
+            let stripped = matched
+                .replacingOccurrences(of: "filename=", with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
+            let sanitized = Self.sanitizeMultipartFileName(stripped).replacingOccurrences(of: "/", with: "_")
+            if !sanitized.isEmpty {
+                fileName = sanitized
+            }
+        }
+        return ExternalAttachmentData(data: data, mimeType: mimeType, fileName: fileName)
+    }
+
+    public func sendExternalMessage(
+        baseUrl: String,
+        token: String,
+        channel: String,
+        threadId: String? = nil,
+        accountId: String? = nil,
+        peerId: String? = nil,
+        body: String = "",
+        templateName: String? = nil,
+        templateLanguage: String? = nil,
+        templateParams: [String] = [],
+        requestNonce: String,
+        fileData: Data? = nil,
+        fileName: String? = nil,
+        mimeType: String? = nil
+    ) async throws -> ExternalActionResponse {
+        let base = cleanUrl(baseUrl)
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/external_inbox.php") else {
+            throw ApiError.invalidUrl
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        if let fileData = fileData {
+            let boundary = "Boundary-\(UUID().uuidString)"
+            request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            var payload = Data()
+            func appendField(_ name: String, _ value: String) {
+                payload.append("--\(boundary)\r\n".data(using: .utf8)!)
+                payload.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+                payload.append("\(value)\r\n".data(using: .utf8)!)
+            }
+            appendField("action", "send")
+            appendField("channel", channel)
+            if let tid = threadId, !tid.isEmpty { appendField("thread_id", tid) }
+            if let aid = accountId, !aid.isEmpty { appendField("account_id", aid) }
+            if let pid = peerId, !pid.isEmpty { appendField("peer_id", pid) }
+            if !body.isEmpty { appendField("body", body) }
+            appendField("request_nonce", requestNonce)
+
+            let safeFileName = Self.sanitizeMultipartFileName(fileName ?? "file")
+            let safeMimeType = Self.sanitizeMultipartMimeType(mimeType ?? "application/octet-stream")
+            payload.append("--\(boundary)\r\n".data(using: .utf8)!)
+            payload.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeFileName)\"\r\n".data(using: .utf8)!)
+            payload.append("Content-Type: \(safeMimeType)\r\n\r\n".data(using: .utf8)!)
+            payload.append(fileData)
+            payload.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+            request.httpBody = payload
+        } else {
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            var jsonBody: [String: Any] = [
+                "action": "send",
+                "channel": channel,
+                "request_nonce": requestNonce
+            ]
+            if let tid = threadId, !tid.isEmpty { jsonBody["thread_id"] = tid }
+            if let aid = accountId, !aid.isEmpty { jsonBody["account_id"] = aid }
+            if let pid = peerId, !pid.isEmpty { jsonBody["peer_id"] = pid }
+            if !body.isEmpty { jsonBody["body"] = body }
+            if let tpl = templateName, !tpl.isEmpty {
+                jsonBody["template_name"] = tpl
+                jsonBody["template_language"] = (templateLanguage?.isEmpty == false ? templateLanguage! : "en_US")
+                if !templateParams.isEmpty {
+                    jsonBody["template_params"] = templateParams
+                }
+            }
+            request.httpBody = try JSONSerialization.data(withJSONObject: jsonBody)
+        }
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 500
+        let decoded = try? JSONDecoder().decode(ExternalActionResponse.self, from: data)
+        guard (200...299).contains(statusCode), let res = decoded, res.success else {
+            throw ApiError.custom(decoded?.error ?? L("Could not send the message"))
+        }
+        return res
+    }
+
+    public func externalThreadAction(
+        baseUrl: String,
+        token: String,
+        channel: String,
+        threadId: String,
+        op: String,
+        targetUserId: Int? = nil
+    ) async throws -> ExternalActionResponse {
+        let base = cleanUrl(baseUrl)
+        guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/api/mobile/external_inbox.php") else {
+            throw ApiError.invalidUrl
+        }
+
+        var request = makeRequest(url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+
+        var jsonBody: [String: Any] = [
+            "action": "action",
+            "channel": channel,
+            "thread_id": threadId,
+            "op": op
+        ]
+        if let targetUserId = targetUserId {
+            jsonBody["target_user_id"] = targetUserId
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: jsonBody)
+
+        let (data, response) = try await performAuthenticated(request, baseUrl: base, token: token)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 500
+        let decoded = try? JSONDecoder().decode(ExternalActionResponse.self, from: data)
+        guard (200...299).contains(statusCode), let res = decoded, res.success else {
+            throw ApiError.custom(decoded?.error ?? L("Update failed"))
+        }
+        return res
+    }
 }

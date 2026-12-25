@@ -1,0 +1,89 @@
+import SwiftUI
+import Foundation
+
+/// Maps canonical external channel icon keywords and hex colors to iOS SF Symbols and SwiftUI Colors.
+public enum ExternalChannelUi {
+
+    public static func symbolName(for iconKey: String?) -> String {
+        switch (iconKey ?? "").lowercased() {
+        case "whatsapp":
+            return "phone.bubble.left.fill"
+        case "telegram":
+            return "paperplane.fill"
+        case "messenger":
+            return "bolt.horizontal.circle.fill"
+        case "sms":
+            return "text.bubble.fill"
+        default:
+            return "bubble.left.fill"
+        }
+    }
+
+    public static func color(hex: String?, iconKey: String? = nil) -> Color {
+        if let hex = hex, let parsed = parseHexColor(hex) {
+            return parsed
+        }
+        switch (iconKey ?? "").lowercased() {
+        case "whatsapp":
+            return Color(red: 0.145, green: 0.827, blue: 0.400) // #25D366
+        case "telegram":
+            return Color(red: 0.000, green: 0.533, blue: 0.800) // #0088CC
+        case "messenger":
+            return Color(red: 0.000, green: 0.518, blue: 1.000) // #0084FF
+        case "sms":
+            return Color(red: 0.055, green: 0.647, blue: 0.643) // #0EA5A4
+        default:
+            return Color(red: 0.145, green: 0.388, blue: 0.922) // #2563EB
+        }
+    }
+
+    public static func parseHexColor(_ raw: String) -> Color? {
+        var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("#") {
+            cleaned.removeFirst()
+        }
+        guard cleaned.count == 6, let value = UInt64(cleaned, radix: 16) else {
+            return nil
+        }
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
+
+    public static func newRequestNonce() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    public static func shortTimestamp(_ raw: String?) -> String {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return ""
+        }
+        if trimmed.count >= 16 {
+            let idx10 = trimmed.index(trimmed.startIndex, offsetBy: 10)
+            let sep = trimmed[idx10]
+            if sep == " " || sep == "T" {
+                let start = trimmed.index(trimmed.startIndex, offsetBy: 11)
+                let end = trimmed.index(trimmed.startIndex, offsetBy: 16)
+                return String(trimmed[start..<end])
+            }
+        }
+        return String(trimmed.prefix(16))
+    }
+
+    public static func countTemplatePlaceholders(_ body: String) -> Int {
+        guard let regex = try? NSRegularExpression(pattern: #"\{\{(\d+)\}\}"#) else {
+            return 0
+        }
+        let range = NSRange(body.startIndex..., in: body)
+        var highest = 0
+        for match in regex.matches(in: body, range: range) {
+            if match.numberOfRanges >= 2,
+               let r = Range(match.range(at: 1), in: body),
+               let n = Int(body[r]), n > highest {
+                highest = n
+            }
+        }
+        return highest
+    }
+}

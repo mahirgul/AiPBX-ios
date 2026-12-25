@@ -4,7 +4,8 @@ import UIKit
 /// Native full-screen image viewer with pinch-to-zoom, pan, double-tap,
 /// and share/save sheet capabilities. Replaces external Safari opening.
 public struct ImageViewerOverlay: View {
-    public let imageUrl: URL
+    public let imageUrl: URL?
+    public let preloadedImage: UIImage?
     public let onDismiss: () -> Void
 
     @ObservedObject private var appState = AppState.shared
@@ -18,6 +19,13 @@ public struct ImageViewerOverlay: View {
 
     public init(imageUrl: URL, onDismiss: @escaping () -> Void) {
         self.imageUrl = imageUrl
+        self.preloadedImage = nil
+        self.onDismiss = onDismiss
+    }
+
+    public init(image: UIImage, onDismiss: @escaping () -> Void) {
+        self.imageUrl = nil
+        self.preloadedImage = image
         self.onDismiss = onDismiss
     }
 
@@ -122,14 +130,20 @@ public struct ImageViewerOverlay: View {
                 Spacer()
             }
         }
-        .task(id: imageUrl) {
-            await loadImage()
+        .task(id: imageUrl?.absoluteString ?? "preloaded") {
+            if let preloaded = preloadedImage {
+                downloadedImage = preloaded
+                loadFailed = false
+            } else {
+                await loadImage()
+            }
         }
         .transition(.opacity)
     }
 
     @MainActor
     private func loadImage() async {
+        guard let imageUrl = imageUrl else { return }
         downloadedImage = nil
         loadFailed = false
         do {
@@ -152,12 +166,16 @@ public struct ImageViewerOverlay: View {
 }
 
 /// Helper wrapper for UIActivityViewController in SwiftUI.
-private struct ActivityViewController: UIViewControllerRepresentable {
-    let activityItems: [Any]
+public struct ActivityViewController: UIViewControllerRepresentable {
+    public let activityItems: [Any]
 
-    func makeUIViewController(context: Context) -> UIActivityViewController {
+    public init(activityItems: [Any]) {
+        self.activityItems = activityItems
+    }
+
+    public func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
     }
 
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+    public func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

@@ -8,7 +8,7 @@ public struct MainTabView: View {
     public init() {}
 
     private var totalUnreadMessages: Int {
-        return appState.conversations.reduce(0) { $0 + $1.unreadCount }
+        return appState.conversations.reduce(0) { $0 + $1.unreadCount } + appState.externalTotalUnread
     }
 
     public var body: some View {
