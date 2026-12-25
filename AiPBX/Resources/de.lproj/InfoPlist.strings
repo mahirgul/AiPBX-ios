@@ -2,3 +2,4 @@
 "NSCameraUsageDescription" = "Der Kamerazugriff wird für die Anmeldung mit dem QR-Code der TK-Anlage und zum Senden von Fotos im Chat benötigt.";
 "NSPhotoLibraryUsageDescription" = "Der Zugriff auf die Fotomediathek wird zum Teilen von Fotos und Dateien im Chat benötigt.";
 "NSContactsUsageDescription" = "Der Zugriff auf Kontakte wird benötigt, um Ihre Telefonkontakte in der App anzuzeigen und anzurufen.";
+"NSPhotoLibraryAddUsageDescription" = "Der Zugriff auf die Fotomediathek ist erforderlich, um geteilte Fotos auf Ihrem Gerät zu speichern.";

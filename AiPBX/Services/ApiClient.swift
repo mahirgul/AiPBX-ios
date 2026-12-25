@@ -179,24 +179,27 @@ public final class ApiClient {
     }
 
     /// Executes an authenticated request and reactively refreshes the token once on HTTP 401.
-    /// Strictly bound to the originating server address and session token to prevent cross-account/cross-server token leakage.
+    /// Strictly bound to the originating server address and session generation to prevent cross-account/cross-server token leakage.
     private func performAuthenticated(_ request: URLRequest, baseUrl: String, token: String) async throws -> (Data, URLResponse) {
         let cleanBase = cleanUrl(baseUrl)
         let started = SessionStore.load()
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 401,
               !cleanBase.isEmpty,
-              let started, cleanUrl(started.baseUrl) == cleanBase, started.token == token, !token.isEmpty,
+              let started, cleanUrl(started.baseUrl) == cleanBase, !token.isEmpty,
               let saved = SessionStore.load(), cleanUrl(saved.baseUrl) == cleanBase,
               saved.generation == started.generation else {
             return (data, response)
         }
 
-        // Another request may have completed the refresh before this 401 arrived.
+        // Another request may have completed a token rotation right before this request started or finished.
         if saved.token != token {
             if started.generation != nil, let retry = retryRequest(request, baseUrl: cleanBase, token: saved.token) {
                 return try await session.data(for: retry)
             }
+            return (data, response)
+        }
+        guard started.token == token else {
             return (data, response)
         }
 
@@ -713,6 +716,23 @@ public final class ApiClient {
         throw ApiError.custom(res.error ?? L("Could not open the direct chat"))
     }
 
+    internal static func sanitizeMultipartFileName(_ raw: String) -> String {
+        let cleaned = raw
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\0", with: "")
+            .replacingOccurrences(of: "\"", with: "_")
+            .replacingOccurrences(of: "\\", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "file" : String(cleaned.prefix(180))
+    }
+
+    internal static func sanitizeMultipartMimeType(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ok = trimmed.range(of: #"^[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+$"#, options: .regularExpression) != nil
+        return ok ? trimmed : "application/octet-stream"
+    }
+
     public func uploadChatFile(baseUrl: String, token: String, fileData: Data, fileName: String, mimeType: String) async throws -> ChatUploadResponse {
         let base = cleanUrl(baseUrl)
         guard let url = httpsEndpoint(baseUrl: baseUrl, path: "/chat/api/upload") else {
@@ -725,11 +745,12 @@ public final class ApiClient {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
 
-        let safeFileName = fileName.replacingOccurrences(of: "\"", with: "_")
+        let safeFileName = Self.sanitizeMultipartFileName(fileName)
+        let safeMimeType = Self.sanitizeMultipartMimeType(mimeType)
         var body = Data()
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeFileName)\"\r\n".data(using: .utf8)!)
-        body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
+        body.append("Content-Type: \(safeMimeType)\r\n\r\n".data(using: .utf8)!)
         body.append(fileData)
         body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
         request.httpBody = body
@@ -1012,7 +1033,7 @@ public final class ApiClient {
         let (_, response) = try await performAuthenticated(request, baseUrl: base, token: token)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 500
         guard (200...299).contains(status) else {
-            throw ApiError.serverError(statusCode: status, message: L("Could not get messages"))
+            throw ApiError.serverError(statusCode: status, message: L("Update failed"))
         }
     }
 

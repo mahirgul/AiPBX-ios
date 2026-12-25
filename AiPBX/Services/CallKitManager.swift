@@ -11,10 +11,17 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
 
     /// A call reported from a VoIP push whose SIP INVITE has not arrived yet.
     private var pushCallUUID: UUID?
+    private var pushCallId: String?
+    private var pushCallCallerNumber: String?
     private var pushCallAnswered = false
     private var pushCallTimeout: DispatchWorkItem?
-    /// The user declined a pushed call before its INVITE arrived: the INVITE is rejected.
-    private var pushCallDeclinedUntil: Date?
+    /// Correlated declined pushed call so declining Call A never rejects an unrelated Call B.
+    private struct DeclinedPushRecord {
+        let callId: String?
+        let normalizedCaller: String
+        let until: Date
+    }
+    private var declinedPush: DeclinedPushRecord?
     /// How long a pushed call waits for the INVITE (the PBX waits up to 30 s for the app).
     private static let pushCallWait: TimeInterval = 35
 
@@ -35,26 +42,47 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     public var onPlayDTMF: ((String) -> Void)?
     public var onAudioSessionActivated: (() -> Void)?
 
+    public var hasActiveCallUUID: Bool {
+        currentCallUUID != nil
+    }
+
     private override init() {
         let configuration = CXProviderConfiguration()
-        configuration.supportsVideo = false
+        configuration.supportsVideo = true
         configuration.maximumCallsPerCallGroup = 1
         configuration.supportedHandleTypes = [.generic]
 
         self.provider = CXProvider(configuration: configuration)
         super.init()
-        self.provider.setDelegate(self, queue: nil)
+        self.provider.setDelegate(self, queue: DispatchQueue.main)
+    }
+
+    internal static func normalizeCallerKey(_ number: String) -> String {
+        let digits = number.filter { $0.isNumber || $0 == "+" || $0 == "*" || $0 == "#" }
+        return digits.isEmpty ? number.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : digits
+    }
+
+    internal static func shouldRejectDeclinedInvite(declinedCaller: String, incomingCaller: String, until: Date, now: Date = Date()) -> Bool {
+        guard until > now else { return false }
+        let a = normalizeCallerKey(declinedCaller)
+        let b = normalizeCallerKey(incomingCaller)
+        if a.isEmpty || b.isEmpty { return false }
+        return a == b || a.hasSuffix(b) || b.hasSuffix(a)
     }
 
     public func reportIncomingCall(uuid: UUID, callerName: String, callerNumber: String,
+                                   hasVideo: Bool = false,
                                    keepAsCurrent: Bool = true, completion: ((Error?) -> Void)? = nil) {
+        let safeNumber = callerNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L("Unknown Number") : callerNumber
+        let safeName = callerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? safeNumber : callerName
+
         if keepAsCurrent {
             currentCallUUID = uuid
         }
         let update = CXCallUpdate()
-        update.remoteHandle = CXHandle(type: .generic, value: callerNumber)
-        update.localizedCallerName = callerName
-        update.hasVideo = false
+        update.remoteHandle = CXHandle(type: .generic, value: safeNumber)
+        update.localizedCallerName = safeName
+        update.hasVideo = hasVideo
         update.supportsDTMF = true
         update.supportsHolding = true
         update.supportsGrouping = false
@@ -67,30 +95,37 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
                     if self?.pushCallUUID == uuid { self?.clearPushCall() }
                     AppLogManager.shared.error("CallKit", "Failed to report incoming call: \(error.localizedDescription)")
                 } else {
-                    AppLogManager.shared.info("CallKit", "Reported incoming call for \(callerName) (\(callerNumber))")
+                    AppLogManager.shared.info("CallKit", "Reported incoming call (hasVideo=\(hasVideo))")
                 }
                 completion?(error)
             }
         }
     }
 
-    /// Reports the call a VoIP push announced. iOS requires this for every
-    /// VoIP push, even when the app is already busy with a call.
-    public func reportPushedIncomingCall(callerName: String, callerNumber: String, completion: @escaping (Error?) -> Void) {
+    /// Reports the call a VoIP push announced. iOS requires reportNewIncomingCall
+    /// synchronously for every VoIP push, even when busy or on duplicate push retries.
+    public func reportPushedIncomingCall(callerName: String, callerNumber: String,
+                                         callId: String? = nil, hasVideo: Bool = false,
+                                         completion: @escaping (Error?) -> Void) {
         let uuid = UUID()
-        if currentCallUUID != nil {
-            // Busy: the extra call is shown and ended at once; the PBX handles it (call waiting/busy).
-            reportIncomingCall(uuid: uuid, callerName: callerName, callerNumber: callerNumber, keepAsCurrent: false) { [weak self] error in
-                self?.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
+        let isDuplicate = (callId != nil && callId == pushCallId)
+        if currentCallUUID != nil || isDuplicate {
+            // Busy or duplicate push retry: satisfy iOS PushKit contract, then end the extra UUID only if report succeeded.
+            reportIncomingCall(uuid: uuid, callerName: callerName, callerNumber: callerNumber, hasVideo: hasVideo, keepAsCurrent: false) { [weak self] error in
+                if error == nil {
+                    self?.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
+                }
                 completion(error)
             }
             return
         }
 
         pushCallUUID = uuid
+        pushCallId = callId
+        pushCallCallerNumber = callerNumber
         pushCallAnswered = false
-        pushCallDeclinedUntil = nil
-        reportIncomingCall(uuid: uuid, callerName: callerName, callerNumber: callerNumber, completion: completion)
+        declinedPush = nil
+        reportIncomingCall(uuid: uuid, callerName: callerName, callerNumber: callerNumber, hasVideo: hasVideo, completion: completion)
 
         let timeout = DispatchWorkItem { [weak self] in
             guard let self = self, self.pushCallUUID == uuid else { return }
@@ -98,7 +133,8 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
             self.provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
             if self.currentCallUUID == uuid { self.currentCallUUID = nil }
             self.clearPushCall()
-            AudioSessionManager.shared.endAudioSession()
+            AudioSessionManager.shared.resetForCallEnded()
+            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
         }
         pushCallTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pushCallWait, execute: timeout)
@@ -107,15 +143,20 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     /// Called by the SIP engine for every INVITE. A call announced by a push
     /// keeps its CallKit entry (no second ringing screen); any other call is
     /// reported as new.
-    public func handleIncomingInvite(callerName: String, callerNumber: String) -> IncomingCallDecision {
-        if let until = pushCallDeclinedUntil, until > Date() {
-            pushCallDeclinedUntil = nil
-            return .reject
+    public func handleIncomingInvite(callerName: String, callerNumber: String, hasVideo: Bool = false) -> IncomingCallDecision {
+        if let declined = declinedPush {
+            if declined.until <= Date() {
+                declinedPush = nil
+            } else if Self.shouldRejectDeclinedInvite(declinedCaller: declined.normalizedCaller, incomingCaller: callerNumber, until: declined.until) {
+                declinedPush = nil
+                return .reject
+            }
         }
-        pushCallDeclinedUntil = nil
 
         guard let uuid = pushCallUUID else {
-            reportIncomingCall(uuid: UUID(), callerName: callerName, callerNumber: callerNumber)
+            if currentCallUUID == nil {
+                reportIncomingCall(uuid: UUID(), callerName: callerName, callerNumber: callerNumber, hasVideo: hasVideo)
+            }
             return .ring
         }
 
@@ -123,69 +164,149 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
         clearPushCall()
         currentCallUUID = uuid
         let update = CXCallUpdate()
-        update.remoteHandle = CXHandle(type: .generic, value: callerNumber)
-        update.localizedCallerName = callerName
+        let safeNumber = callerNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L("Unknown Number") : callerNumber
+        update.remoteHandle = CXHandle(type: .generic, value: safeNumber)
+        update.localizedCallerName = callerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? safeNumber : callerName
+        update.hasVideo = hasVideo
         provider.reportCall(with: uuid, updated: update)
         return answered ? .answer : .ring
     }
 
     /// The pushed call cannot be delivered (no saved session): stop ringing now.
     public func failPushedCall() {
-        guard let uuid = pushCallUUID else { return }
-        provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
-        if currentCallUUID == uuid { currentCallUUID = nil }
-        clearPushCall()
+        let work = { [weak self] in
+            guard let self = self, let uuid = self.pushCallUUID else { return }
+            self.provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
+            if self.currentCallUUID == uuid { self.currentCallUUID = nil }
+            self.clearPushCall()
+            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     private func clearPushCall() {
         pushCallTimeout?.cancel()
         pushCallTimeout = nil
         pushCallUUID = nil
+        pushCallId = nil
+        pushCallCallerNumber = nil
         pushCallAnswered = false
     }
 
-    public func startOutgoingCall(uuid: UUID, handle: String, onFailure: @escaping () -> Void) {
-        currentCallUUID = uuid
-        let handleObj = CXHandle(type: .generic, value: handle)
-        let action = CXStartCallAction(call: uuid, handle: handleObj)
-        let transaction = CXTransaction(action: action)
+    public func startOutgoingCall(uuid: UUID, handle: String, isVideo: Bool = false, onFailure: @escaping () -> Void) {
+        let work = { [weak self] in
+            guard let self = self else { return }
+            self.currentCallUUID = uuid
+            let handleObj = CXHandle(type: .generic, value: handle)
+            let action = CXStartCallAction(call: uuid, handle: handleObj)
+            action.isVideo = isVideo
+            let transaction = CXTransaction(action: action)
 
-        callController.request(transaction) { [weak self] error in
-            if let error = error {
-                DispatchQueue.main.async {
-                    guard self?.currentCallUUID == uuid else { return }
-                    self?.currentCallUUID = nil
-                    onFailure()
+            self.callController.request(transaction) { [weak self] error in
+                if let error = error {
+                    DispatchQueue.main.async {
+                        guard self?.currentCallUUID == uuid else { return }
+                        self?.currentCallUUID = nil
+                        onFailure()
+                    }
+                    AppLogManager.shared.error("CallKit", "Failed to start outgoing call: \(error.localizedDescription)")
+                } else {
+                    AppLogManager.shared.info("CallKit", "Started outgoing call (video=\(isVideo))")
                 }
-                AppLogManager.shared.error("CallKit", "Failed to start outgoing call: \(error.localizedDescription)")
-            } else {
-                AppLogManager.shared.info("CallKit", "Started outgoing call to \(handle)")
             }
         }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+
+    /// Routes in-app Answer through CallKit so Lock Screen, audio session activation, and call timer stay synchronized.
+    public func requestAnswerCurrentCall(fallback: @escaping () -> Void) {
+        let work = { [weak self] in
+            guard let self = self, let uuid = self.currentCallUUID else {
+                fallback()
+                return
+            }
+            let action = CXAnswerCallAction(call: uuid)
+            self.callController.request(CXTransaction(action: action)) { error in
+                if let error = error {
+                    AppLogManager.shared.warn("CallKit", "Request answer error: \(error.localizedDescription)")
+                    DispatchQueue.main.async { fallback() }
+                }
+            }
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+
+    /// Routes in-app Mute toggle through CallKit so Lock Screen / CarPlay / Bluetooth headset stay synchronized.
+    public func requestSetMute(_ muted: Bool, fallback: @escaping () -> Void) {
+        let work = { [weak self] in
+            guard let self = self, let uuid = self.currentCallUUID else {
+                fallback()
+                return
+            }
+            let action = CXSetMutedCallAction(call: uuid, muted: muted)
+            self.callController.request(CXTransaction(action: action)) { error in
+                if let error = error {
+                    AppLogManager.shared.warn("CallKit", "Request mute error: \(error.localizedDescription)")
+                    DispatchQueue.main.async { fallback() }
+                }
+            }
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+
+    /// Routes in-app Hold toggle through CallKit so Lock Screen / audio session state stay synchronized.
+    public func requestSetHold(_ held: Bool, fallback: @escaping () -> Void) {
+        let work = { [weak self] in
+            guard let self = self, let uuid = self.currentCallUUID else {
+                fallback()
+                return
+            }
+            let action = CXSetHeldCallAction(call: uuid, onHold: held)
+            self.callController.request(CXTransaction(action: action)) { error in
+                if let error = error {
+                    AppLogManager.shared.warn("CallKit", "Request hold error: \(error.localizedDescription)")
+                    DispatchQueue.main.async { fallback() }
+                }
+            }
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     public func reportCallConnected() {
-        guard let uuid = currentCallUUID else { return }
-        provider.reportOutgoingCall(with: uuid, connectedAt: Date())
+        let work = { [weak self] in
+            guard let self = self, let uuid = self.currentCallUUID else { return }
+            self.provider.reportOutgoingCall(with: uuid, connectedAt: Date())
+            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     public func endCall() {
-        guard let uuid = currentCallUUID else { return }
-        let endCallAction = CXEndCallAction(call: uuid)
-        let transaction = CXTransaction(action: endCallAction)
+        let work = { [weak self] in
+            guard let self = self, let uuid = self.currentCallUUID else { return }
+            let endCallAction = CXEndCallAction(call: uuid)
+            let transaction = CXTransaction(action: endCallAction)
 
-        callController.request(transaction) { error in
-            if let error = error {
-                AppLogManager.shared.warn("CallKit", "Request end call error: \(error.localizedDescription)")
+            self.callController.request(transaction) { error in
+                if let error = error {
+                    AppLogManager.shared.warn("CallKit", "Request end call error: \(error.localizedDescription)")
+                }
             }
+            self.currentCallUUID = nil
+            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
         }
-        currentCallUUID = nil
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     public func reportCallEndedExternally(reason: CXCallEndedReason = .remoteEnded) {
-        guard let uuid = currentCallUUID else { return }
-        provider.reportCall(with: uuid, endedAt: Date(), reason: reason)
-        currentCallUUID = nil
+        let work = { [weak self] in
+            guard let self = self, let uuid = self.currentCallUUID else { return }
+            self.provider.reportCall(with: uuid, endedAt: Date(), reason: reason)
+            self.currentCallUUID = nil
+            self.clearPushCall()
+            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
 
     // MARK: - CXProviderDelegate
@@ -193,8 +314,10 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     public func providerDidReset(_ provider: CXProvider) {
         AppLogManager.shared.info("CallKit", "Provider did reset")
         AudioSessionManager.shared.callKitDidDeactivate()
+        AudioSessionManager.shared.resetForCallEnded()
         currentCallUUID = nil
         clearPushCall()
+        PushRegistrationManager.shared.endVoipWakeBackgroundTask()
     }
 
     public func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
@@ -218,15 +341,25 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
 
     public func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         AppLogManager.shared.info("CallKit", "User ended call via CallKit")
-        AudioSessionManager.shared.endAudioSession()
         if action.callUUID == pushCallUUID {
-            // Declined before the INVITE arrived: reject it when it does.
-            pushCallDeclinedUntil = Date().addingTimeInterval(Self.pushCallWait)
+            // Declined before the INVITE arrived: record correlated caller so unrelated calls are unaffected.
+            declinedPush = DeclinedPushRecord(
+                callId: pushCallId,
+                normalizedCaller: pushCallCallerNumber ?? "",
+                until: Date().addingTimeInterval(Self.pushCallWait)
+            )
             clearPushCall()
-        } else {
+            if currentCallUUID == action.callUUID {
+                currentCallUUID = nil
+                AudioSessionManager.shared.resetForCallEnded()
+            }
+            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
+        } else if currentCallUUID == action.callUUID {
+            currentCallUUID = nil
+            AudioSessionManager.shared.resetForCallEnded()
             onEndCall?()
+            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
         }
-        currentCallUUID = nil
         action.fulfill()
     }
 

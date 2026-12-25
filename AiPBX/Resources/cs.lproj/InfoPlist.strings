@@ -2,3 +2,4 @@
 "NSCameraUsageDescription" = "Přístup ke kameře je potřeba pro přihlášení QR kódem ústředny a pro odesílání fotografií v chatu.";
 "NSPhotoLibraryUsageDescription" = "Přístup ke knihovně fotografií je potřeba pro sdílení fotografií a souborů v chatu.";
 "NSContactsUsageDescription" = "Přístup ke kontaktům je potřeba k zobrazení a volání telefonních kontaktů z aplikace.";
+"NSPhotoLibraryAddUsageDescription" = "Pro ukládání sdílených fotografií do vašeho zařízení je vyžadován přístup ke knihovně fotografií.";

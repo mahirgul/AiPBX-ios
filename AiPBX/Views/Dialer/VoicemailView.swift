@@ -181,10 +181,20 @@ public struct VoicemailView: View {
                 let data = try await ApiClient.shared.downloadVoicemail(baseUrl: appState.baseUrl, token: token, id: msg.id)
                 await MainActor.run {
                     guard self.playingId == msg.id else { return }
+                    guard AudioSessionManager.shared.beginVoicemailPlayback() else {
+                        self.stopPlayback()
+                        self.errorText = L("The message could not be played")
+                        return
+                    }
                     do {
-                        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-                        try AVAudioSession.sharedInstance().setActive(true)
                         let player = try AVAudioPlayer(data: data)
+                        let finishDelegate = VoicemailPlaybackDelegate { [self] in
+                            DispatchQueue.main.async {
+                                self.stopPlayback()
+                            }
+                        }
+                        player.delegate = finishDelegate
+                        VoicemailPlaybackDelegate.active = finishDelegate
                         player.prepareToPlay()
                         player.play()
                         self.audioPlayer = player
@@ -247,6 +257,36 @@ public struct VoicemailView: View {
     private func stopPlayback() {
         audioPlayer?.stop()
         audioPlayer = nil
+        VoicemailPlaybackDelegate.active = nil
         playingId = nil
+        AudioSessionManager.shared.endVoicemailPlayback()
+    }
+}
+
+private final class VoicemailPlaybackDelegate: NSObject, AVAudioPlayerDelegate {
+    static var active: VoicemailPlaybackDelegate?
+    private let onFinish: () -> Void
+    private var interruptionObserver: NSObjectProtocol?
+
+    init(onFinish: @escaping () -> Void) {
+        self.onFinish = onFinish
+        super.init()
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] _ in
+            self?.onFinish()
+        }
+    }
+
+    deinit {
+        if let obs = interruptionObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        onFinish()
     }
 }

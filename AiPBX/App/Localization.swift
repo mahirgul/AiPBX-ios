@@ -18,23 +18,38 @@ final class AppLanguage: ObservableObject {
         "sr": "Srpski", "sv": "Svenska", "uk": "Українська", "zh": "中文",
     ]
     private static let storeKey = "app_language"
+    private let stateLock = NSLock()
+    private var _bundle: Bundle?
 
     @Published private(set) var code: String
-    fileprivate private(set) var bundle: Bundle?
+
+    fileprivate var currentBundle: Bundle? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _bundle
+    }
 
     private init() {
         let saved = UserDefaults.standard.string(forKey: Self.storeKey) ?? "en"
-        code = Self.supported.contains(saved) ? saved : "en"
-        bundle = Self.bundle(for: code)
+        let resolved = Self.supported.contains(saved) ? saved : "en"
+        code = resolved
+        _bundle = Self.bundle(for: resolved)
     }
 
     var displayName: String { Self.names[code] ?? code }
 
     func set(_ newCode: String) {
-        guard Self.supported.contains(newCode), newCode != code else { return }
+        guard Self.supported.contains(newCode) else { return }
+        let nextBundle = Self.bundle(for: newCode)
+        stateLock.lock()
+        _bundle = nextBundle
+        stateLock.unlock()
         UserDefaults.standard.set(newCode, forKey: Self.storeKey)
-        bundle = Self.bundle(for: newCode)
-        code = newCode
+        DispatchQueue.main.async {
+            if self.code != newCode {
+                self.code = newCode
+            }
+        }
     }
 
     private static func bundle(for code: String) -> Bundle? {
@@ -45,7 +60,7 @@ final class AppLanguage: ObservableObject {
 
 /// Localized text for an English key; %@ placeholders are filled from args.
 public func L(_ key: String, _ args: CVarArg...) -> String {
-    let text = AppLanguage.shared.bundle?.localizedString(forKey: key, value: key, table: nil) ?? key
+    let text = AppLanguage.shared.currentBundle?.localizedString(forKey: key, value: key, table: nil) ?? key
     return args.isEmpty ? text : String(format: text, arguments: args)
 }
 

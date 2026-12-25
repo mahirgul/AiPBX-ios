@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <title>AI PBX Engine</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss:; media-src mediastream: blob:;">
     <script src="jssip.min.js"></script>
     <style>
         html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
@@ -19,25 +20,7 @@
     <video id="remoteVideo" autoplay playsinline muted></video>
     <video id="localVideo" class="mirror" autoplay playsinline muted></video>
 
-    <script>
-        // iOS WebKit bridge shim exposing the same window.AndroidBridge interface expected by aipbx-sip-core.js
-        if (!window.AndroidBridge && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.iosBridge) {
-            window.AndroidBridge = {
-                log: function(msg) { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'log', message: msg }); },
-                onEngineReady: function() { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onEngineReady' }); },
-                onStatusChanged: function(s) { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onStatusChanged', status: s }); },
-                onCallStatusChanged: function(s) { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onCallStatusChanged', status: s }); },
-                onIncomingCall: function(name, num) { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onIncomingCall', name: name, number: num }); },
-                setIncomingVideo: function(v) { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'setIncomingVideo', hasVideo: !!v }); },
-                onVideoActive: function(active) { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onVideoActive', active: !!active }); },
-                onCameraUnavailable: function() { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onCameraUnavailable' }); },
-                onCallProgress: function() { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onCallProgress' }); },
-                onCallConfirmed: function() { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onCallConfirmed' }); },
-                onCallEnded: function(cause) { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onCallEnded', cause: cause }); },
-                onRemoteAudioPlaying: function() { window.webkit.messageHandlers.iosBridge.postMessage({ action: 'onRemoteAudioPlaying' }); }
-            };
-        }
-    </script>
+    <script src="ios-bridge-shim.js"></script>
     <script src="aipbx-sip-core.js"></script>
 </body>
 </html>

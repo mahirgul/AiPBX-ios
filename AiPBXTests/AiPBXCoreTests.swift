@@ -177,4 +177,74 @@ final class AiPBXCoreTests: XCTestCase {
         XCTAssertEqual(voiceMsg.systemCallId, 44)
         XCTAssertFalse(voiceMsg.systemCallIsVideo)
     }
+
+    func testSipWebSocketUrlValidationRequiresWssWithoutCredentials() {
+        XCTAssertTrue(SipWebRtcEngine.isValidWssUrl("wss://pbx.example.com:8089/ws"))
+        XCTAssertTrue(SipWebRtcEngine.isValidWssUrl("WSS://pbx.example.com/ws"))
+        XCTAssertFalse(SipWebRtcEngine.isValidWssUrl("ws://pbx.example.com:8088/ws"))
+        XCTAssertFalse(SipWebRtcEngine.isValidWssUrl("https://pbx.example.com/ws"))
+        XCTAssertFalse(SipWebRtcEngine.isValidWssUrl("wss://user:pass@pbx.example.com/ws"))
+        XCTAssertFalse(SipWebRtcEngine.isValidWssUrl(""))
+    }
+
+    func testMultipartSanitizationStripsCrlfAndInvalidMimeTypes() {
+        XCTAssertEqual(
+            ApiClient.sanitizeMultipartFileName("evil.txt\"\r\nContent-Type: text/html\n"),
+            "evil.txt_Content-Type: text/html"
+        )
+        XCTAssertEqual(ApiClient.sanitizeMultipartFileName("   "), "file")
+        XCTAssertEqual(ApiClient.sanitizeMultipartMimeType("image/png"), "image/png")
+        XCTAssertEqual(ApiClient.sanitizeMultipartMimeType("image/png\r\nX-Injected: 1"), "application/octet-stream")
+    }
+
+    func testCallKitDeclinedPushCorrelationDoesNotRejectUnrelatedCaller() {
+        let future = Date().addingTimeInterval(30)
+        XCTAssertTrue(
+            CallKitManager.shouldRejectDeclinedInvite(declinedCaller: "+905551234567", incomingCaller: "05551234567", until: future)
+        )
+        XCTAssertFalse(
+            CallKitManager.shouldRejectDeclinedInvite(declinedCaller: "1001", incomingCaller: "1002", until: future)
+        )
+        XCTAssertFalse(
+            CallKitManager.shouldRejectDeclinedInvite(declinedCaller: "1001", incomingCaller: "1001", until: Date().addingTimeInterval(-1))
+        )
+    }
+
+    func testPushPayloadNumericAndEmptyCallerExtraction() {
+        XCTAssertEqual(PushRegistrationManager.extractString("1001"), "1001")
+        XCTAssertEqual(PushRegistrationManager.extractString(NSNumber(value: 19000)), "19000")
+        XCTAssertEqual(PushRegistrationManager.extractString(nil), "")
+    }
+
+    @MainActor
+    func testDeepLinkValidationBlocksMismatchedStateAndSupportsCaseInsensitiveScheme() {
+        let state = AppState.shared
+        state.pendingLinkLogin = nil
+        state.errorMessage = nil
+
+        let flow = state.startExternalAuth(serverUrl: "https://pbx.example.com:8443/pbx")
+        XCTAssertNotNil(flow)
+
+        // Wrong OAuth state nonce must be rejected
+        state.handleDeepLinkUrl(URL(string: "AIPBX://AUTH?success=1&code=abc&state=wrong-nonce")!)
+        XCTAssertNil(state.pendingLinkLogin)
+
+        // Matching state nonce populates pendingLinkLogin with host:port/path preserved
+        let flow2 = state.startExternalAuth(serverUrl: "https://pbx.example.com:8443/pbx")!
+        state.handleDeepLinkUrl(URL(string: "AIPBX://AUTH?success=1&code=validcode&state=\(flow2.stateNonce)")!)
+        XCTAssertEqual(state.pendingLinkLogin?.token, "validcode")
+        XCTAssertEqual(state.pendingLinkLogin?.host, "pbx.example.com:8443/pbx")
+        state.pendingLinkLogin = nil
+        state.errorMessage = nil
+    }
+
+    func testFreshInstallSentinelClearsOrphanedKeychainOnce() {
+        let suite = "com.mhrgl.AiPBX.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertFalse(defaults.bool(forKey: "aipbx_has_launched_v1"))
+        SessionStore.clearIfFreshInstall(defaults: defaults)
+        XCTAssertTrue(defaults.bool(forKey: "aipbx_has_launched_v1"))
+    }
 }

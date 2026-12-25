@@ -28,6 +28,8 @@
 	<string>Camera access is needed to sign in with the PBX QR code and to send photos in chat.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Photo library access is needed to share photos and files in chat.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Photo library access is needed to save shared photos to your device.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Contacts access is needed to list and call your phone contacts from the app.</string>
 	<key>UIBackgroundModes</key>

@@ -9,6 +9,7 @@ import Security
 public enum SessionStore {
     private static let service = "com.mhrgl.AiPBX.session"
     private static let account = "mobile_session"
+    private static let launchSentinelKey = "aipbx_has_launched_v1"
     private static let lock = NSRecursiveLock()
 
     public struct Saved: Codable {
@@ -23,6 +24,17 @@ public enum SessionStore {
         }
     }
 
+    /// Clears orphaned Keychain credentials left behind from a previous installation
+    /// (on iOS, Keychain survives app deletion while UserDefaults is wiped).
+    public static func clearIfFreshInstall(defaults: UserDefaults = .standard) {
+        lock.lock()
+        defer { lock.unlock() }
+        if !defaults.bool(forKey: launchSentinelKey) {
+            clear()
+            defaults.set(true, forKey: launchSentinelKey)
+        }
+    }
+
     @discardableResult
     public static func save(baseUrl: String, token: String, generation: String? = UUID().uuidString) -> Bool {
         lock.lock()
@@ -31,9 +43,10 @@ public enum SessionStore {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any
         ]
-        // Readable while locked after the first unlock, for incoming calls.
+        // Readable while locked after the first unlock, for incoming calls; never synced to iCloud.
         let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -59,6 +72,7 @@ public enum SessionStore {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -74,7 +88,8 @@ public enum SessionStore {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any
         ]
         SecItemDelete(query as CFDictionary)
     }

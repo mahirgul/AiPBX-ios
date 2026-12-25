@@ -18,7 +18,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: ios-build-${{ github.ref }}
+  group: ios-build-${{ github.ref }}-${{ inputs.release_tag || 'default' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
     name: Build iOS App
     permissions:
       contents: read
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
 
     steps:
@@ -48,14 +48,25 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes || true
 
-      - name: Verify SIP WebRTC engine resources
+      - name: Verify SIP WebRTC engine resources & Plists
         run: |
           test -f AiPBX/Resources/aipbx-sip-core.js
+          test -f AiPBX/Resources/ios-bridge-shim.js
           test -f AiPBX/Resources/phone_engine.html
+          test -f AiPBX/Resources/PrivacyInfo.xcprivacy
           node --check AiPBX/Resources/aipbx-sip-core.js
+          node --check AiPBX/Resources/ios-bridge-shim.js
+          node --test tests/js/aipbx_sip_core.test.mjs
           grep -q "aipbx-sip-core.js" AiPBX/Resources/phone_engine.html
+          grep -q "ios-bridge-shim.js" AiPBX/Resources/phone_engine.html
           grep -q "@192.0.2.1;transport=ws" AiPBX/Resources/aipbx-sip-core.js
           grep -q '"aipbx-sip-core.js"' AiPBX/Services/SipWebRtcEngine.swift
+          plutil -lint AiPBX/Resources/Info.plist AiPBX/Resources/PrivacyInfo.xcprivacy AiPBX/Resources/AiPBX.entitlements
+          for f in AiPBX/Resources/*.lproj/*.strings; do
+            plutil -lint "$f" >/dev/null
+          done
+          VER=$(tr -d '[:space:]' < VERSION)
+          grep -q "MARKETING_VERSION: \"$VER\"" project.yml
 
       - name: Install xcodegen
         run: |
@@ -110,6 +121,7 @@ jobs:
           cp -r build/AiPBX.xcarchive/Products/Applications/AiPBX.app build/Payload/
           (cd build && zip -r AiPBX-unsigned.ipa Payload)
           (cd build/DerivedData/Build/Products/Release-iphonesimulator && zip -r "$GITHUB_WORKSPACE/build/AiPBX-Simulator.zip" AiPBX.app)
+          (cd build && shasum -a 256 AiPBX-unsigned.ipa AiPBX-Simulator.zip > SHA256SUMS.txt)
 
       - name: Upload iOS App Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -118,6 +130,7 @@ jobs:
           path: |
             build/AiPBX-unsigned.ipa
             build/AiPBX-Simulator.zip
+            build/SHA256SUMS.txt
           retention-days: 14
 
   release:
@@ -141,4 +154,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
-          gh release upload "$RELEASE_TAG" build/AiPBX-unsigned.ipa build/AiPBX-Simulator.zip --clobber --repo "$GITHUB_REPOSITORY"
+          case "$RELEASE_TAG" in
+            v[0-9]*) ;;
+            *) echo "Invalid release tag: $RELEASE_TAG" >&2; exit 1 ;;
+          esac
+          gh release upload --clobber --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" build/AiPBX-unsigned.ipa build/AiPBX-Simulator.zip build/SHA256SUMS.txt

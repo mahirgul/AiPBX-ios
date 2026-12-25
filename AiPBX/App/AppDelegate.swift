@@ -6,6 +6,9 @@ public class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        // Clear any orphaned Keychain token from a prior uninstall before restoring session.
+        SessionStore.clearIfFreshInstall()
+
         UNUserNotificationCenter.current().delegate = self
         Task { @MainActor in
             ChatNotifications.shared.registerCategory()

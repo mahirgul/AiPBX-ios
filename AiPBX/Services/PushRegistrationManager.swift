@@ -17,6 +17,7 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
     private var lastSent: String?
     private var deviceTransaction: Task<Void, Never>?
     private var clearVoipToken = false
+    private var wakeBackgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     private override init() {
         super.init()
@@ -88,6 +89,41 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
         }
     }
 
+    /// Acquires a named background execution assertion so iOS keeps the app & WKWebView
+    /// alive after PushKit's completion() returns while SIP registers and receives the INVITE.
+    public func beginVoipWakeBackgroundTask() {
+        let work = { [weak self] in
+            guard let self = self else { return }
+            self.endVoipWakeBackgroundTask()
+            self.wakeBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "VoIPPushWake") { [weak self] in
+                AppLogManager.shared.warn("Push", "VoIP push wake background task expired")
+                CallKitManager.shared.failPushedCall()
+                self?.endVoipWakeBackgroundTask()
+            }
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+
+    public func endVoipWakeBackgroundTask() {
+        let work = { [weak self] in
+            guard let self = self, self.wakeBackgroundTask != .invalid else { return }
+            let taskId = self.wakeBackgroundTask
+            self.wakeBackgroundTask = .invalid
+            UIApplication.shared.endBackgroundTask(taskId)
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+
+    internal static func extractString(_ raw: Any?) -> String {
+        if let s = raw as? String {
+            return s.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let n = raw as? NSNumber {
+            return n.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return ""
+    }
+
     // MARK: - PKPushRegistryDelegate
 
     public func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
@@ -119,13 +155,32 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
             return
         }
         let data = payload.dictionaryPayload
-        let callerId = data["caller_id"] as? String ?? ""
-        let callerName = (data["caller_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? callerId
-        AppLogManager.shared.info("Push", "VoIP push: incoming call from \(callerId)")
+        let callerId = Self.extractString(data["caller_id"])
+        let rawName = Self.extractString(data["caller_name"])
+        let displayHandle = callerId.isEmpty ? L("Unknown Number") : callerId
+        let callerName = rawName.isEmpty ? displayHandle : rawName
+        let callId = Self.extractString(data["call_id"]).isEmpty ? Self.extractString(data["uuid"]) : Self.extractString(data["call_id"])
+        let hasVideo: Bool = {
+            if let b = data["video"] as? Bool { return b }
+            let s = Self.extractString(data["video"]).lowercased()
+            return s == "1" || s == "true"
+        }()
+
+        // Keep process + WKWebView alive across PushKit completion() until SIP INVITE arrives or times out.
+        beginVoipWakeBackgroundTask()
+        // Warm up WKWebView eagerly during cold background VoIP launch.
+        SipWebRtcEngine.shared.prepareForVoipWake()
+
+        AppLogManager.shared.info("Push", "VoIP push received (hasVideo=\(hasVideo))")
 
         // iOS ends the app (and eventually stops VoIP pushes) if a VoIP push
-        // is not reported to CallKit right away, so this happens before anything else.
-        CallKitManager.shared.reportPushedIncomingCall(callerName: callerName, callerNumber: callerId) { _ in
+        // is not reported to CallKit synchronously before returning.
+        CallKitManager.shared.reportPushedIncomingCall(
+            callerName: callerName,
+            callerNumber: displayHandle,
+            callId: callId.isEmpty ? nil : callId,
+            hasVideo: hasVideo
+        ) { _ in
             completion()
         }
 

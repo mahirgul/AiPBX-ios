@@ -46,7 +46,12 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         public let serverUrl: String
         public let token: String
         public let isExternalAuth: Bool
-        public var host: String { URL(string: serverUrl)?.host ?? serverUrl }
+        public var host: String {
+            guard let comps = URLComponents(string: serverUrl), let h = comps.host else { return serverUrl }
+            let portPart = comps.port.map { ":\($0)" } ?? ""
+            let pathPart = comps.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            return pathPart.isEmpty ? "\(h)\(portPart)" : "\(h)\(portPart)/\(pathPart)"
+        }
 
         public init(serverUrl: String, token: String, isExternalAuth: Bool = false) {
             self.serverUrl = serverUrl
@@ -114,7 +119,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
 
         CallKitManager.shared.onAnswerCall = { [weak self] in
             Task { @MainActor in
-                self?.answerCall()
+                self?.answerFromCallKit()
             }
         }
 
@@ -237,7 +242,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         }
     }
 
-    private func cleanUrl(_ url: String) -> String? {
+    internal func cleanUrl(_ url: String) -> String? {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !trimmed.isEmpty,
               var components = URLComponents(string: trimmed),
@@ -260,6 +265,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
 
     public struct PendingAuthFlow {
         public let serverUrl: String
+        public let stateNonce: String
         public let startedAt: Date
         public var isValid: Bool {
             Date().timeIntervalSince(startedAt) < 300 // 5 minutes validity
@@ -267,23 +273,26 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     }
     public var activeAuthFlow: PendingAuthFlow?
 
-    public func startExternalAuth(serverUrl: String) {
+    @discardableResult
+    public func startExternalAuth(serverUrl: String) -> PendingAuthFlow? {
         guard let clean = cleanUrl(serverUrl) else {
             activeAuthFlow = nil
-            return
+            return nil
         }
-        activeAuthFlow = PendingAuthFlow(serverUrl: clean, startedAt: Date())
+        let flow = PendingAuthFlow(serverUrl: clean, stateNonce: UUID().uuidString.lowercased(), startedAt: Date())
+        activeAuthFlow = flow
+        return flow
     }
 
     public func handleDeepLinkUrl(_ url: URL) {
-        guard url.scheme == "aipbx",
+        guard url.scheme?.lowercased() == "aipbx",
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         let queryItems = components.queryItems ?? []
         func param(_ name: String) -> String? {
             queryItems.first(where: { $0.name == name })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        switch url.host {
+        switch url.host?.lowercased() {
         case "login":
             // Invitation email / mobile sign-in page: aipbx://login?server=…&token=…
             let rawServer = param("server") ?? ""
@@ -299,6 +308,12 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
             // Returning from external OAuth (Google / SAML / OIDC)
             guard let flow = activeAuthFlow, flow.isValid,
                   let targetServer = cleanUrl(flow.serverUrl) else {
+                errorMessage = L("Google sign-in could not be completed. Please try again.")
+                activeAuthFlow = nil
+                return
+            }
+            // If the callback includes a state parameter, verify exact nonce match against active flow.
+            if let returnedState = param("state"), !returnedState.isEmpty, returnedState != flow.stateNonce {
                 errorMessage = L("Google sign-in could not be completed. Please try again.")
                 activeAuthFlow = nil
                 return
@@ -353,6 +368,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         SessionStore.clear()
         SipWebRtcEngine.shared.unregister()
         ChatWebSocketManager.shared.disconnect()
+        AppLogManager.shared.clear()
         URLCache.shared.removeAllCachedResponses()
         let tempAttachments = FileManager.default.temporaryDirectory.appendingPathComponent("aipbx-attachments", isDirectory: true)
         try? FileManager.default.removeItem(at: tempAttachments)
@@ -548,9 +564,30 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         SipWebRtcEngine.shared.makeCall(target: target, video: videoCfg)
     }
 
+    private var pendingAnswerVideo: VideoSettings?
+
     public func answerCall(withVideo: Bool = false) {
         let videoCfg = withVideo ? (features?.video ?? VideoSettings(enabled: true, resolution: "1280x720", fps: 24)) : nil
-        SipWebRtcEngine.shared.answerCall(video: videoCfg)
+        pendingAnswerVideo = videoCfg
+        if CallKitManager.shared.hasActiveCallUUID && callStatus == .ringingIncoming {
+            CallKitManager.shared.requestAnswerCurrentCall { [weak self] in
+                Task { @MainActor in
+                    guard let self = self else { return }
+                    let cfg = self.pendingAnswerVideo
+                    self.pendingAnswerVideo = nil
+                    SipWebRtcEngine.shared.answerCall(video: cfg)
+                }
+            }
+        } else {
+            pendingAnswerVideo = nil
+            SipWebRtcEngine.shared.answerCall(video: videoCfg)
+        }
+    }
+
+    public func answerFromCallKit() {
+        let cfg = pendingAnswerVideo
+        pendingAnswerVideo = nil
+        SipWebRtcEngine.shared.answerCall(video: cfg)
     }
 
     public func transferCall(to target: String) {
@@ -579,11 +616,25 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     }
 
     public func toggleMute() {
-        SipWebRtcEngine.shared.toggleMute()
+        let next = !SipWebRtcEngine.shared.isMuted
+        if CallKitManager.shared.hasActiveCallUUID {
+            CallKitManager.shared.requestSetMute(next) {
+                SipWebRtcEngine.shared.setMute(next)
+            }
+        } else {
+            SipWebRtcEngine.shared.setMute(next)
+        }
     }
 
     public func toggleHold() {
-        SipWebRtcEngine.shared.toggleHold()
+        let next = !SipWebRtcEngine.shared.isHeld
+        if CallKitManager.shared.hasActiveCallUUID {
+            CallKitManager.shared.requestSetHold(next) {
+                SipWebRtcEngine.shared.setHold(next)
+            }
+        } else {
+            SipWebRtcEngine.shared.setHold(next)
+        }
     }
 
     public func sendDTMF(_ digit: String) {

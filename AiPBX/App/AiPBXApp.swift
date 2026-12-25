@@ -21,6 +21,7 @@ struct AiPBXApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var appState = AppState.shared
     @StateObject private var language = AppLanguage.shared
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("aipbx_disclaimer_accepted_v1") private var disclaimerAccepted: Bool = false
 
     var body: some Scene {
@@ -46,6 +47,11 @@ struct AiPBXApp: App {
                 .onChange(of: language.code) { _ in
                     // The Reply action's titles follow the app language.
                     ChatNotifications.shared.registerCategory()
+                }
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active {
+                        SipWebRtcEngine.shared.handleAppWillEnterForeground()
+                    }
                 }
                 .onOpenURL { url in
                     appState.handleDeepLinkUrl(url)
@@ -100,15 +106,15 @@ private struct FirstLaunchDisclaimerView: View {
                             .font(.system(size: 32))
                             .foregroundColor(.blue)
                         Text(isTurkish
-                             ? "Açık Kaynak Lisansı ve Sorumluluk Beyanı"
-                             : "Open Source License & Telecom Disclaimer")
+                             ? "Lisans ve Telekom Sorumluluk Beyanı"
+                             : "License & Telecom Disclaimer")
                             .font(.title3.bold())
                     }
                     .padding(.top, 8)
 
                     Text(isTurkish
-                         ? "AiPBX, MIT Lisansı altında hiçbir garanti olmaksızın \"OLDUĞU GİBİ\" (AS IS) sunulan açık kaynaklı bir kurumsal iletişim uygulamasıdır. Uygulamayı kullanarak aşağıdaki şartları kabul etmiş sayılırsınız:"
-                         : "AiPBX is open-source software provided \"AS IS\" under the MIT License without warranty of any kind. By using this application, you acknowledge and agree to the following:")
+                         ? "AiPBX iOS uygulaması, AiPBX Mobil Kaynak-Açık Lisansı 1.0 (Source-Available) altında hiçbir garanti olmaksızın \"OLDUĞU GİBİ\" (AS IS) sunulmaktadır. Uygulamayı kullanarak aşağıdaki şartları kabul etmiş sayılırsınız:"
+                         : "AiPBX for iOS is provided \"AS IS\" under the AiPBX Mobile Source-Available License 1.0 without warranty of any kind. By using this application, you acknowledge and agree to the following:")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
@@ -129,7 +135,7 @@ private struct FirstLaunchDisclaimerView: View {
                         )
                         disclaimerBullet(
                             icon: "doc.text",
-                            title: isTurkish ? "Garanti ve Sorumluluk Reddi (MIT)" : "No Warranty & Limitation of Liability (MIT)",
+                            title: isTurkish ? "Garanti ve Sorumluluk Reddi" : "No Warranty & Limitation of Liability",
                             body: isTurkish
                                 ? "Yazılım geliştiricileri ve katkıda bulunanlar, uygulamanın kullanımından doğabilecek doğrudan veya dolaylı zararlardan sorumlu tutulamaz."
                                 : "The authors and contributors shall not be liable for any direct, indirect, or consequential damages arising from the use of this software."

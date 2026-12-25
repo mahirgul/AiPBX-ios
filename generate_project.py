@@ -10,11 +10,18 @@ root_dir = os.path.abspath(os.path.dirname(__file__))
 app_dir = os.path.join(root_dir, "AiPBX")
 
 version_file = os.path.join(root_dir, "VERSION")
-app_version = "1.50.38"
+app_version = "1.50.39"
 if os.path.isfile(version_file):
     with open(version_file, "r", encoding="utf-8") as vf:
-        app_version = vf.read().strip() or "1.50.38"
-build_number = "77"
+        app_version = vf.read().strip() or "1.50.39"
+build_number = "79"
+project_yml = os.path.join(root_dir, "project.yml")
+if os.path.isfile(project_yml):
+    import re
+    with open(project_yml, "r", encoding="utf-8") as pf:
+        m = re.search(r'CURRENT_PROJECT_VERSION:\s*"?(\d+)"?', pf.read())
+        if m:
+            build_number = m.group(1)
 
 swift_files = []
 resource_files = []
@@ -25,7 +32,7 @@ for dirpath, dirnames, filenames in os.walk(app_dir):
         if f.endswith('.swift'):
             rel = os.path.relpath(os.path.join(dirpath, f), root_dir)
             swift_files.append((f, rel))
-        elif f in ['phone_engine.html', 'jssip.min.js']:
+        elif f in ['phone_engine.html', 'jssip.min.js', 'aipbx-sip-core.js', 'ios-bridge-shim.js', 'PrivacyInfo.xcprivacy']:
             rel = os.path.relpath(os.path.join(dirpath, f), root_dir)
             resource_files.append((f, rel))
 
@@ -72,7 +79,17 @@ for name, _ in variant_groups:
     out.append(f"\t\t{bid} /* {name} in Resources */ = {{isa = PBXBuildFile; fileRef = {vid} /* {name} */; }};")
 
 # Framework build files
-frameworks = ["WebKit.framework", "AVFoundation.framework", "CallKit.framework", "UserNotifications.framework", "PushKit.framework"]
+frameworks = [
+    "WebKit.framework",
+    "AVFoundation.framework",
+    "CallKit.framework",
+    "UserNotifications.framework",
+    "PushKit.framework",
+    "Contacts.framework",
+    "PhotosUI.framework",
+    "Network.framework",
+    "AuthenticationServices.framework",
+]
 for fw in frameworks:
     bid = gen_id("buildfile_fw_" + fw)
     fid = gen_id("fileref_fw_" + fw)
@@ -97,6 +114,8 @@ for f, rel in resource_files:
         ft = "sourcecode.javascript"
     elif f.endswith('.xcassets'):
         ft = "folder.assetcatalog"
+    elif f.endswith('.xcprivacy'):
+        ft = "text.xml"
     else:
         ft = "text"
     out.append(f"\t\t{fid} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = {ft}; path = \"{f}\"; sourceTree = \"<group>\"; }};")
@@ -423,7 +442,7 @@ out.append(f"\t\t\t\tMARKETING_VERSION = {app_version};")
 out.append("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.mhrgl.AiPBX;")
 out.append("\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";")
 out.append("\t\t\t\tSWIFT_EMIT_LOC_STRINGS = YES;")
-out.append("\t\t\t\tSWIFT_VERSION = 5.0;")
+out.append("\t\t\t\tSWIFT_VERSION = 5.9;")
 out.append("\t\t\t\tTARGETED_DEVICE_FAMILY = \"1\";")
 out.append("\t\t\t};")
 out.append("\t\t\tname = Debug;")
@@ -437,7 +456,7 @@ out.append("\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;")
 out.append("\t\t\t\tASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;")
 out.append("\t\t\t\tCODE_SIGN_STYLE = Automatic;")
 out.append(f"\t\t\t\tCURRENT_PROJECT_VERSION = {build_number};")
-out.append("\t\t\t\tENABLE_PREVIEWS = YES;")
+out.append("\t\t\t\tENABLE_PREVIEWS = NO;")
 out.append("\t\t\t\tGENERATE_INFOPLIST_FILE = NO;")
 out.append("\t\t\t\tINFOPLIST_FILE = AiPBX/Resources/Info.plist;")
 out.append("\t\t\t\tCODE_SIGN_ENTITLEMENTS = AiPBX/Resources/AiPBX.entitlements;")
@@ -449,7 +468,7 @@ out.append(f"\t\t\t\tMARKETING_VERSION = {app_version};")
 out.append("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.mhrgl.AiPBX;")
 out.append("\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";")
 out.append("\t\t\t\tSWIFT_EMIT_LOC_STRINGS = YES;")
-out.append("\t\t\t\tSWIFT_VERSION = 5.0;")
+out.append("\t\t\t\tSWIFT_VERSION = 5.9;")
 out.append("\t\t\t\tTARGETED_DEVICE_FAMILY = \"1\";")
 out.append("\t\t\t};")
 out.append("\t\t\tname = Release;")
