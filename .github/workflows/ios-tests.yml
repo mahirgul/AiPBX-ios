@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, next ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, next ]
   workflow_dispatch:
 
 concurrency:
@@ -14,11 +14,47 @@ concurrency:
 permissions: {}
 
 jobs:
-  unit-tests:
-    name: Run AiPBXTests (iOS Simulator)
+  static-and-js-checks:
+    name: SIP Core JS, Plists & 24-Lang Checks
     permissions:
       contents: read
-    runs-on: macos-15
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify SIP Core JS, Version, Plists & 24-Lang Assets
+        run: |
+          test -f AiPBX/Resources/aipbx-sip-core.js
+          test -f AiPBX/Resources/ios-bridge-shim.js
+          test -f AiPBX/Resources/phone_engine.html
+          test -f AiPBX/Resources/PrivacyInfo.xcprivacy
+          node --check AiPBX/Resources/aipbx-sip-core.js
+          node --check AiPBX/Resources/ios-bridge-shim.js
+          node --test tests/js/aipbx_sip_core.test.mjs
+          grep -q "aipbx-sip-core.js" AiPBX/Resources/phone_engine.html
+          grep -q "ios-bridge-shim.js" AiPBX/Resources/phone_engine.html
+          python3 -c '
+          import plistlib, pathlib
+          for p in ["AiPBX/Resources/Info.plist", "AiPBX/Resources/PrivacyInfo.xcprivacy", "AiPBX/Resources/AiPBX.entitlements"]:
+              with open(p, "rb") as f:
+                  plistlib.load(f)
+          '
+          VER=$(tr -d '[:space:]' < VERSION)
+          grep -q "MARKETING_VERSION: \"$VER\"" project.yml
+
+  unit-tests:
+    name: Run AiPBXTests (iOS Simulator)
+    # On push to main/next, build.yml already runs the full Xcode unit test suite;
+    # avoid spawning a duplicate macOS runner simultaneously on every push.
+    if: ${{ github.event_name != 'push' }}
+    permissions:
+      contents: read
+    runs-on: macos-26
     timeout-minutes: 20
 
     steps:
