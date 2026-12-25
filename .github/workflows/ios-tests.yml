@@ -18,7 +18,7 @@ jobs:
     name: Run AiPBXTests (iOS Simulator)
     permissions:
       contents: read
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 20
 
     steps:
@@ -35,12 +35,23 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes || true
 
-      - name: Verify SIP WebRTC engine resources
+      - name: Verify SIP Core JS, Version, Plists & 24-Lang Localizations
         run: |
           test -f AiPBX/Resources/aipbx-sip-core.js
+          test -f AiPBX/Resources/ios-bridge-shim.js
           test -f AiPBX/Resources/phone_engine.html
+          test -f AiPBX/Resources/PrivacyInfo.xcprivacy
           node --check AiPBX/Resources/aipbx-sip-core.js
+          node --check AiPBX/Resources/ios-bridge-shim.js
+          node --test tests/js/aipbx_sip_core.test.mjs
           grep -q "aipbx-sip-core.js" AiPBX/Resources/phone_engine.html
+          grep -q "ios-bridge-shim.js" AiPBX/Resources/phone_engine.html
+          plutil -lint AiPBX/Resources/Info.plist AiPBX/Resources/PrivacyInfo.xcprivacy AiPBX/Resources/AiPBX.entitlements
+          for f in AiPBX/Resources/*.lproj/*.strings; do
+            plutil -lint "$f" >/dev/null
+          done
+          VER=$(tr -d '[:space:]' < VERSION)
+          grep -q "MARKETING_VERSION: \"$VER\"" project.yml
 
       - name: Install XcodeGen and generate project
         run: |

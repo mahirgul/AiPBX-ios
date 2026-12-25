@@ -3,3 +3,4 @@
 "NSCameraUsageDescription" = "Santral QR kodu ile hızlı giriş yapmak ve sohbette fotoğraf göndermek için kamera erişimi gereklidir.";
 "NSPhotoLibraryUsageDescription" = "Sohbette fotoğraf ve dosya paylaşmak için galeri erişimi gereklidir.";
 "NSContactsUsageDescription" = "Telefon rehberinizdeki kişileri uygulamada listelemek ve aramak için rehber erişimi gereklidir.";
+"NSPhotoLibraryAddUsageDescription" = "Paylaşılan fotoğrafları cihazınıza kaydetmek için fotoğraf arşivi erişimi gereklidir.";

@@ -37,6 +37,8 @@ targets:
       - sdk: PushKit.framework
       - sdk: Contacts.framework
       - sdk: PhotosUI.framework
+      - sdk: Network.framework
+      - sdk: AuthenticationServices.framework
     scheme:
       testTargets:
         - AiPBXTests

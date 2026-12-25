@@ -2,3 +2,4 @@
 "NSCameraUsageDescription" = "PBX QR kodu ilə daxil olmaq və söhbətdə foto göndərmək üçün kameraya giriş lazımdır.";
 "NSPhotoLibraryUsageDescription" = "Söhbətdə foto və fayl paylaşmaq üçün foto kitabxanasına giriş lazımdır.";
 "NSContactsUsageDescription" = "Telefon kontaktlarınızı tətbiqdə siyahılamaq və zəng etmək üçün kontaktlara giriş icazəsi lazımdır.";
+"NSPhotoLibraryAddUsageDescription" = "Paylaşılan fotoları cihazınızda saxlamaq üçün foto qalereyaya giriş tələb olunur.";

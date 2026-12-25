@@ -2,3 +2,4 @@
 "NSCameraUsageDescription" = "Tilgang til kameraet trengs for å logge inn med QR-koden fra sentralbordet og for å sende bilder i chat.";
 "NSPhotoLibraryUsageDescription" = "Tilgang til bildebiblioteket trengs for å dele bilder og filer i chat.";
 "NSContactsUsageDescription" = "Tilgang til kontakter er nødvendig for å vise og ringe telefonkontaktene dine fra appen.";
+"NSPhotoLibraryAddUsageDescription" = "Tilgang til bildebiblioteket kreves for å lagre delte bilder på enheten din.";

@@ -69,7 +69,11 @@ public final class ChatWebSocketManager: NSObject, ObservableObject, URLSessionW
     }
 
     public func updateReconnectToken(baseUrl: String, token: String) {
-        if currentBaseUrl == baseUrl { currentToken = token }
+        DispatchQueue.main.async {
+            if self.currentBaseUrl == baseUrl {
+                self.currentToken = token
+            }
+        }
     }
 
     public func disconnect(manual: Bool = true) {
@@ -181,7 +185,8 @@ public final class ChatWebSocketManager: NSObject, ObservableObject, URLSessionW
                     AppLogManager.shared.warn("ChatWS", "Receive error: \(error.localizedDescription)")
                     self.isConnected = false
                     self.delegate?.webSocketDidUpdateConnectionState(false)
-                    self.reconnect(task)
+                    let httpStatus = (task.response as? HTTPURLResponse)?.statusCode
+                    self.reconnect(task, authFailed: httpStatus == 401 || httpStatus == 403)
                 }
             }
         }
@@ -301,16 +306,45 @@ public final class ChatWebSocketManager: NSObject, ObservableObject, URLSessionW
         }
     }
 
-    private func reconnect(_ task: URLSessionWebSocketTask) {
+    private func reconnect(_ task: URLSessionWebSocketTask, authFailed: Bool = false) {
         guard !isManuallyClosed, reconnectWork == nil else { return }
         reconnectAttempts += 1
         let delay = min(Double(reconnectAttempts * 2), 20.0)
         let work = DispatchWorkItem { [weak self, weak task] in
             guard let self = self, let task = task, task === self.webSocketTask else { return }
             self.reconnectWork = nil
-            if !self.isManuallyClosed {
-                self.connect(baseUrl: self.currentBaseUrl, token: self.currentToken)
+            guard !self.isManuallyClosed else { return }
+            if authFailed {
+                // Attempt token refresh once instead of spinning forever on an expired JWT.
+                let base = self.currentBaseUrl
+                let oldTok = self.currentToken
+                Task {
+                    if let saved = SessionStore.load(), saved.token != oldTok, !saved.token.isEmpty {
+                        DispatchQueue.main.async {
+                            if !self.isManuallyClosed && self.currentBaseUrl == base {
+                                self.connect(baseUrl: base, token: saved.token)
+                            }
+                        }
+                        return
+                    }
+                    if let res = try? await ApiClient.shared.refreshSession(baseUrl: base, token: oldTok),
+                       let fresh = res.token, !fresh.isEmpty {
+                        if let saved = SessionStore.load(), saved.token == oldTok {
+                            _ = SessionStore.replaceToken(fresh, ifCurrent: saved)
+                        }
+                        ApiClient.shared.onTokenRefreshed?(base, oldTok, res)
+                        DispatchQueue.main.async {
+                            if !self.isManuallyClosed && self.currentBaseUrl == base {
+                                self.connect(baseUrl: base, token: fresh)
+                            }
+                        }
+                    } else {
+                        ApiClient.shared.onSessionRejected?(base, oldTok)
+                    }
+                }
+                return
             }
+            self.connect(baseUrl: self.currentBaseUrl, token: self.currentToken)
         }
         reconnectWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)

@@ -74,6 +74,15 @@ public final class AppLogManager: ObservableObject {
     }
 
     public func exportLogsAsText() -> String {
-        return logs.map { $0.formatted(with: dateFormatter) }.joined(separator: "\n")
+        let snapshot: [LogEntry]
+        if Thread.isMainThread {
+            snapshot = logs
+        } else {
+            snapshot = DispatchQueue.main.sync { self.logs }
+        }
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        df.locale = Locale(identifier: "en_US_POSIX")
+        return snapshot.map { $0.formatted(with: df) }.joined(separator: "\n")
     }
 }

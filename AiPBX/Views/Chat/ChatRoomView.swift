@@ -165,18 +165,31 @@ public struct ChatRoomView: View {
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer {
-                    if accessed { url.stopAccessingSecurityScopedResource() }
-                }
-                if let data = try? Data(contentsOf: url) {
-                    let fileName = url.lastPathComponent
-                    let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                    Task {
+                let fileName = url.lastPathComponent
+                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                let maxUploadBytes = 25 * 1024 * 1024
+                Task {
+                    let loadedData: Data? = await Task.detached(priority: .userInitiated) {
+                        let accessed = url.startAccessingSecurityScopedResource()
+                        defer {
+                            if accessed { url.stopAccessingSecurityScopedResource() }
+                        }
+                        if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+                           let size = values.fileSize, size > maxUploadBytes {
+                            return nil
+                        }
+                        guard let data = try? Data(contentsOf: url), data.count <= maxUploadBytes else {
+                            return nil
+                        }
+                        return data
+                    }.value
+                    if let data = loadedData {
                         await uploadAndSend(fileData: data, fileName: fileName, mimeType: mime)
+                    } else {
+                        await MainActor.run {
+                            deleteError = L("Could not read the file.")
+                        }
                     }
-                } else {
-                    deleteError = L("Could not read the file.")
                 }
             case .failure(let error):
                 deleteError = L("Upload error: %@", error.localizedDescription)
