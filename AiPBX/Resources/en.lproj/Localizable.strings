@@ -1,0 +1,10 @@
+/* English is the key itself (see App/Localization.swift L()); this file only marks English as a supported language. */
+"Take photo" = "Take photo";
+"Camera Access Required" = "Camera Access Required";
+"AiPBX needs camera access to take photos. Enable Camera in iOS Settings." = "AiPBX needs camera access to take photos. Enable Camera in iOS Settings.";
+"Could not record audio." = "Could not record audio.";
+"%@ created the group \"%@\"" = "%@ created the group \"%@\"";
+"%@ added %@ to the group" = "%@ added %@ to the group";
+"%@ removed %@ from the group" = "%@ removed %@ from the group";
+"%@ left the group" = "%@ left the group";
+"%@ updated the group info" = "%@ updated the group info";

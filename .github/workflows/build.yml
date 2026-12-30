@@ -1,0 +1,176 @@
+name: iOS Build & Package
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Attach the IPA and simulator build to this existing GitHub Release (e.g. v1.50.21)'
+        required: false
+        default: ''
+        type: string
+  release:
+    types: [ published ]
+
+permissions: {}
+
+concurrency:
+  group: ios-build-${{ github.ref }}-${{ inputs.release_tag || 'default' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build iOS App
+    permissions:
+      contents: read
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+
+      - name: Set Xcode Version
+        run: |
+          echo "Available Xcode versions:"
+          ls -d /Applications/Xcode*.app || true
+          
+          if [ -d "/Applications/Xcode.app" ]; then
+            sudo xcode-select -s /Applications/Xcode.app
+          fi
+          
+          xcodebuild -version
+
+      - name: Verify SIP WebRTC engine resources & Plists
+        run: |
+          test -f AiPBX/Resources/aipbx-sip-core.js
+          test -f AiPBX/Resources/ios-bridge-shim.js
+          test -f AiPBX/Resources/phone_engine.html
+          test -f AiPBX/Resources/PrivacyInfo.xcprivacy
+          test -f AiPBX/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          node --check AiPBX/Resources/aipbx-sip-core.js
+          node --check AiPBX/Resources/ios-bridge-shim.js
+          node --test tests/js/aipbx_sip_core.test.mjs tests/js/ios_webrtc_shim.test.mjs
+          grep -q "aipbx-sip-core.js" AiPBX/Resources/phone_engine.html
+          grep -q "ios-bridge-shim.js" AiPBX/Resources/phone_engine.html
+          grep -q "@192.0.2.1;transport=ws" AiPBX/Resources/aipbx-sip-core.js
+          grep -q '"aipbx-sip-core"' AiPBX/Services/SipJsRuntime.swift
+          grep -q 'JavaScriptCore' AiPBX/Services/SipJsRuntime.swift
+          plutil -lint AiPBX/Resources/Info.plist AiPBX/Resources/PrivacyInfo.xcprivacy AiPBX/Resources/AiPBX.entitlements
+          for f in AiPBX/Resources/*.lproj/*.strings; do
+            plutil -lint "$f" >/dev/null
+          done
+          VER=$(tr -d '[:space:]' < VERSION)
+          grep -q "MARKETING_VERSION: \"$VER\"" project.yml
+
+      - name: Install xcodegen
+        run: |
+          set -euo pipefail
+          XCODEGEN_ZIP="$RUNNER_TEMP/xcodegen.zip"
+          XCODEGEN_DIR="$RUNNER_TEMP/xcodegen-dist"
+          curl -fsSL -o "$XCODEGEN_ZIP" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip"
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $XCODEGEN_ZIP" | shasum -a 256 -c -
+          rm -rf "$XCODEGEN_DIR"
+          unzip -q "$XCODEGEN_ZIP" -d "$XCODEGEN_DIR"
+          sudo mkdir -p /usr/local/bin /usr/local/share
+          sudo rm -rf /usr/local/share/xcodegen
+          sudo cp -R "$XCODEGEN_DIR/xcodegen/share/xcodegen" /usr/local/share/xcodegen
+          sudo cp "$XCODEGEN_DIR/xcodegen/bin/xcodegen" /usr/local/bin/xcodegen
+          sudo chmod +x /usr/local/bin/xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode Project
+        run: |
+          xcodegen generate
+
+      - name: Run iOS Unit Tests
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next((dev['udid'] for r in sorted(d, reverse=True) for dev in d[r] if dev.get('isAvailable')), ''))")
+          test -n "$SIM_ID"
+          xcodebuild test \
+            -project AiPBX.xcodeproj \
+            -scheme AiPBX \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -configuration Debug \
+            -derivedDataPath build/DerivedDataTests \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Build for iOS Simulator (Universal Release)
+        run: |
+          xcodebuild clean build \
+            -project AiPBX.xcodeproj \
+            -scheme AiPBX \
+            -destination "generic/platform=iOS Simulator" \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Build iOS Archive (Device Release)
+        run: |
+          xcodebuild archive \
+            -project AiPBX.xcodeproj \
+            -scheme AiPBX \
+            -destination "generic/platform=iOS" \
+            -archivePath build/AiPBX.xcarchive \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package Payload and IPA
+        run: |
+          test -d build/AiPBX.xcarchive/Products/Applications/AiPBX.app/Frameworks/WebRTC.framework
+          mkdir -p build/Payload
+          cp -r build/AiPBX.xcarchive/Products/Applications/AiPBX.app build/Payload/
+          (cd build && zip -r AiPBX-unsigned.ipa Payload)
+          (cd build/DerivedData/Build/Products/Release-iphonesimulator && zip -r "$GITHUB_WORKSPACE/build/AiPBX-Simulator.zip" AiPBX.app)
+          (cd build && shasum -a 256 AiPBX-unsigned.ipa AiPBX-Simulator.zip > SHA256SUMS.txt)
+
+      - name: Upload iOS App Artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AiPBX-iOS-Build
+          path: |
+            build/AiPBX-unsigned.ipa
+            build/AiPBX-Simulator.zip
+            build/SHA256SUMS.txt
+          retention-days: 14
+
+  release:
+    name: Attach Artifacts to GitHub Release
+    needs: build
+    if: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download iOS App Artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: AiPBX-iOS-Build
+          path: build
+
+      - name: Attach IPA and simulator build to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          case "$RELEASE_TAG" in
+            v[0-9]*) ;;
+            *) echo "Invalid release tag: $RELEASE_TAG" >&2; exit 1 ;;
+          esac
+          gh release upload --clobber --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" build/AiPBX-unsigned.ipa build/AiPBX-Simulator.zip build/SHA256SUMS.txt

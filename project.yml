@@ -1,0 +1,69 @@
+name: AiPBX
+options:
+  bundleIdPrefix: mhrgl
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    exactVersion: 159.0.0
+targets:
+  AiPBX:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: AiPBX
+    settings:
+      base:
+        PRODUCT_NAME: AiPBX
+        PRODUCT_BUNDLE_IDENTIFIER: mhrgl.AiPBX.bid
+        MARKETING_VERSION: "1.86.3"
+        CURRENT_PROJECT_VERSION: "93"
+        INFOPLIST_FILE: AiPBX/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: AiPBX/Resources/AiPBX.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.9"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Release:
+          ENABLE_PREVIEWS: NO
+    dependencies:
+      # Xcode automatically embeds SPM binary XCFrameworks (WebRTC.xcframework ->
+      # AiPBX.app/Frameworks/WebRTC.framework) when linked as a package product.
+      # Setting embed: true in XcodeGen emits a bogus CopyFiles phase for BUILT_PRODUCTS_DIR/WebRTC.
+      - package: WebRTC
+        product: WebRTC
+        embed: false
+        link: true
+      - sdk: JavaScriptCore.framework
+      - sdk: AVFoundation.framework
+      - sdk: CallKit.framework
+      - sdk: UserNotifications.framework
+      - sdk: PushKit.framework
+      - sdk: Contacts.framework
+      - sdk: PhotosUI.framework
+      - sdk: Network.framework
+      - sdk: AuthenticationServices.framework
+    scheme:
+      testTargets:
+        - AiPBXTests
+  AiPBXTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: AiPBXTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mhrgl.AiPBX.bid.Tests
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: AiPBX
