@@ -448,6 +448,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         activeConversationId = nil
         activeExternalThreadKey = nil
         pendingNotificationTarget = nil
+        pendingAnswerChoice = nil
         callStatus = .idle
         isCallSheetPresented = false
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
@@ -723,32 +724,66 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         SipWebRtcEngine.shared.makeCall(target: target, video: videoCfg)
     }
 
-    private var pendingAnswerVideo: VideoSettings?
+    internal enum PendingAnswerChoice: Equatable {
+        case audioOnly
+        case video(VideoSettings)
+    }
+
+    internal var pendingAnswerChoice: PendingAnswerChoice?
+
+    internal func resolvedVideoSettingsForAnswer(
+        choice: PendingAnswerChoice?,
+        incomingHasVideo: Bool,
+        videoCallsEnabled: Bool
+    ) -> VideoSettings? {
+        switch choice {
+        case .audioOnly:
+            return nil
+        case .video(let settings):
+            return settings
+        case .none:
+            guard incomingHasVideo && videoCallsEnabled else { return nil }
+            return features?.video ?? VideoSettings(enabled: true, resolution: "1280x720", fps: 24)
+        }
+    }
 
     public func answerCall(withVideo: Bool = false) {
-        let videoCfg = withVideo ? (features?.video ?? VideoSettings(enabled: true, resolution: "1280x720", fps: 24)) : nil
-        pendingAnswerVideo = videoCfg
+        let choice: PendingAnswerChoice = withVideo
+            ? .video(features?.video ?? VideoSettings(enabled: true, resolution: "1280x720", fps: 24))
+            : .audioOnly
+        pendingAnswerChoice = choice
         if CallKitManager.shared.hasActiveCallUUID && callStatus == .ringingIncoming {
             CallKitManager.shared.requestAnswerCurrentCall { [weak self] in
                 Task { @MainActor in
-                    guard let self = self else { return }
-                    let cfg = self.pendingAnswerVideo
-                    self.pendingAnswerVideo = nil
+                    guard let self = self, let activeChoice = self.pendingAnswerChoice else { return }
+                    let cfg = self.resolvedVideoSettingsForAnswer(
+                        choice: activeChoice,
+                        incomingHasVideo: SipWebRtcEngine.shared.incomingHasVideo,
+                        videoCallsEnabled: self.isVideoCallsEnabled
+                    )
+                    self.pendingAnswerChoice = nil
                     SipWebRtcEngine.shared.answerCall(video: cfg)
                 }
             }
         } else {
-            pendingAnswerVideo = nil
-            SipWebRtcEngine.shared.answerCall(video: videoCfg)
+            let cfg = resolvedVideoSettingsForAnswer(
+                choice: choice,
+                incomingHasVideo: SipWebRtcEngine.shared.incomingHasVideo,
+                videoCallsEnabled: isVideoCallsEnabled
+            )
+            pendingAnswerChoice = nil
+            SipWebRtcEngine.shared.answerCall(video: cfg)
         }
     }
 
     public func answerFromCallKit() {
-        let cfg = pendingAnswerVideo
-            ?? ((SipWebRtcEngine.shared.incomingHasVideo && isVideoCallsEnabled)
-                ? (features?.video ?? VideoSettings(enabled: true, resolution: "1280x720", fps: 24))
-                : nil)
-        pendingAnswerVideo = nil
+        let choice = pendingAnswerChoice
+        pendingAnswerChoice = nil
+        let cfg = resolvedVideoSettingsForAnswer(
+            choice: choice,
+            incomingHasVideo: SipWebRtcEngine.shared.incomingHasVideo,
+            videoCallsEnabled: isVideoCallsEnabled
+        )
         SipWebRtcEngine.shared.answerCall(video: cfg)
     }
 
@@ -767,6 +802,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     }
 
     public func endCall() {
+        pendingAnswerChoice = nil
         SipWebRtcEngine.shared.terminateCall()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             self.isCallSheetPresented = false
@@ -851,6 +887,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
             if status == .ringingIncoming || status == .connecting || status == .active || status == .onHold {
                 self.isCallSheetPresented = true
             } else if status == .ended || status == .idle {
+                self.pendingAnswerChoice = nil
                 self.applyPendingSipRegistration()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                     if self.callStatus == .idle || self.callStatus == .ended {
@@ -863,6 +900,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
 
     nonisolated public func engineDidReceiveIncomingCall(callerName: String, callerNumber: String) {
         Task { @MainActor in
+            self.pendingAnswerChoice = nil
             self.activeCallerName = callerName
             self.activeCallerNumber = callerNumber
             self.isCallSheetPresented = true
@@ -871,6 +909,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
 
     nonisolated public func engineDidDenyMicrophonePermission() {
         Task { @MainActor in
+            self.pendingAnswerChoice = nil
             self.isCallSheetPresented = false
             self.showMicrophonePermissionAlert = true
         }

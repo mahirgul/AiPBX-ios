@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ премахна %@ от групата";
 "%@ left the group" = "%@ напусна групата";
 "%@ updated the group info" = "%@ обнови информацията за групата";
+"%@ claimed the conversation" = "%@ пое разговора";
+"%@ transferred to %@" = "%@ прехвърли към %@";
+"%@ released to queue" = "%@ върна в опашката";
+"%@ closed the conversation" = "%@ затвори разговора";
+"Conversation reopened" = "Разговорът е отворен отново";

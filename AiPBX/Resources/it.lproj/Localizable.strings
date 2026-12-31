@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ ha rimosso %@ dal gruppo";
 "%@ left the group" = "%@ ha lasciato il gruppo";
 "%@ updated the group info" = "%@ ha aggiornato le informazioni del gruppo";
+"%@ claimed the conversation" = "%@ ha preso in carico la conversazione";
+"%@ transferred to %@" = "%@ ha trasferito a %@";
+"%@ released to queue" = "%@ ha rimesso in coda";
+"%@ closed the conversation" = "%@ ha chiuso la conversazione";
+"Conversation reopened" = "Conversazione riaperta";

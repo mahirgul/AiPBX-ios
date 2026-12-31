@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ fjernede %@ fra gruppen";
 "%@ left the group" = "%@ forlod gruppen";
 "%@ updated the group info" = "%@ opdaterede gruppeoplysningerne";
+"%@ claimed the conversation" = "%@ overtog samtalen";
+"%@ transferred to %@" = "%@ viderestillede til %@";
+"%@ released to queue" = "%@ frigav til køen";
+"%@ closed the conversation" = "%@ lukkede samtalen";
+"Conversation reopened" = "Samtale genåbnet";

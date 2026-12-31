@@ -894,4 +894,137 @@ final class AiPBXCoreTests: XCTestCase {
         let maxDim = max(decoded.size.width * decoded.scale, decoded.size.height * decoded.scale)
         XCTAssertEqual(maxDim, 1920, accuracy: 1.0)
     }
+
+    @MainActor
+    func testAnswerVideoResolutionRespectsExplicitAudioOnlyChoice() throws {
+        let state = AppState.shared
+        let prevFeatures = state.features
+        defer { state.features = prevFeatures }
+
+        let customVideo = VideoSettings(enabled: true, resolution: "640x480", fps: 15)
+        let featuresJson = """
+        {
+          "extension": "1001",
+          "dnd_enabled": false,
+          "video": { "enabled": true, "resolution": "640x480", "fps": 15 }
+        }
+        """.data(using: .utf8)!
+        state.features = try JSONDecoder().decode(FeatureSettings.self, from: featuresJson)
+
+        // Explicit in-app audio-only answer on an incoming video call must keep camera off (nil).
+        XCTAssertNil(
+            state.resolvedVideoSettingsForAnswer(
+                choice: .audioOnly,
+                incomingHasVideo: true,
+                videoCallsEnabled: true
+            )
+        )
+
+        // Explicit in-app video answer honors the chosen settings.
+        XCTAssertEqual(
+            state.resolvedVideoSettingsForAnswer(
+                choice: .video(customVideo),
+                incomingHasVideo: true,
+                videoCallsEnabled: true
+            ),
+            customVideo
+        )
+
+        // Lock-screen / CallKit-direct answer (choice == nil) keeps video when incoming has video and video is enabled.
+        XCTAssertEqual(
+            state.resolvedVideoSettingsForAnswer(
+                choice: nil,
+                incomingHasVideo: true,
+                videoCallsEnabled: true
+            ),
+            customVideo
+        )
+
+        // Lock-screen / CallKit-direct answer stays audio-only when incoming has no video or feature is disabled.
+        XCTAssertNil(
+            state.resolvedVideoSettingsForAnswer(
+                choice: nil,
+                incomingHasVideo: false,
+                videoCallsEnabled: true
+            )
+        )
+        XCTAssertNil(
+            state.resolvedVideoSettingsForAnswer(
+                choice: nil,
+                incomingHasVideo: true,
+                videoCallsEnabled: false
+            )
+        )
+    }
+
+    func testExternalThreadAccessGuardsLoadingOwnershipAndClaimVisibility() {
+        let waChannel = ExternalChannelInfo(
+            slug: "whatsapp",
+            label: "WhatsApp",
+            capabilities: ["attachments", "templates", "claim", "transfer", "release", "close"]
+        )
+        let smsChannel = ExternalChannelInfo(
+            slug: "sms",
+            label: "SMS",
+            capabilities: ["attachments", "new_conversation"]
+        )
+
+        let unassigned = ExternalThread(channel: "whatsapp", threadId: "1", peerId: "+1", status: "unassigned", assignedUserId: nil, windowOpen: true)
+        let mine = ExternalThread(channel: "whatsapp", threadId: "2", peerId: "+1", status: "assigned", assignedUserId: 7, windowOpen: true)
+        let other = ExternalThread(channel: "whatsapp", threadId: "3", peerId: "+1", status: "assigned", assignedUserId: 9, windowOpen: true)
+        let closed = ExternalThread(channel: "whatsapp", threadId: "4", peerId: "+1", status: "closed", assignedUserId: 7, windowOpen: true)
+        let smsThread = ExternalThread(channel: "sms", threadId: "5", peerId: "+1", status: "assigned", assignedUserId: nil, windowOpen: true)
+
+        // Before channelInfo finishes loading, composer and claim remain hidden even with initialThread.
+        let loading = ExternalChannelUi.threadAccess(readOnly: false, channelInfo: nil, thread: unassigned, myUserId: 7)
+        XCTAssertFalse(loading.canWrite)
+        XCTAssertFalse(loading.canClaim)
+
+        // Queue channel: unassigned -> cannot write, can claim.
+        let unassignedAccess = ExternalChannelUi.threadAccess(readOnly: false, channelInfo: waChannel, thread: unassigned, myUserId: 7)
+        XCTAssertFalse(unassignedAccess.canWrite)
+        XCTAssertTrue(unassignedAccess.canClaim)
+
+        // Queue channel: assigned to me -> can write, cannot claim.
+        let mineAccess = ExternalChannelUi.threadAccess(readOnly: false, channelInfo: waChannel, thread: mine, myUserId: 7)
+        XCTAssertTrue(mineAccess.canWrite)
+        XCTAssertFalse(mineAccess.canClaim)
+
+        // Queue channel: assigned to another agent -> cannot write, cannot claim.
+        let otherAccess = ExternalChannelUi.threadAccess(readOnly: false, channelInfo: waChannel, thread: other, myUserId: 7)
+        XCTAssertFalse(otherAccess.canWrite)
+        XCTAssertFalse(otherAccess.canClaim)
+
+        // Queue channel: closed -> cannot write, cannot claim.
+        let closedAccess = ExternalChannelUi.threadAccess(readOnly: false, channelInfo: waChannel, thread: closed, myUserId: 7)
+        XCTAssertFalse(closedAccess.canWrite)
+        XCTAssertFalse(closedAccess.canClaim)
+
+        // Direct channel without queue capabilities (SMS) -> can write once loaded, no claim button.
+        let smsAccess = ExternalChannelUi.threadAccess(readOnly: false, channelInfo: smsChannel, thread: smsThread, myUserId: 7)
+        XCTAssertTrue(smsAccess.canWrite)
+        XCTAssertFalse(smsAccess.canClaim)
+
+        // Read-only admin -> never writable or claimable.
+        let roAccess = ExternalChannelUi.threadAccess(readOnly: true, channelInfo: waChannel, thread: unassigned, myUserId: 7)
+        XCTAssertFalse(roAccess.canWrite)
+        XCTAssertFalse(roAccess.canClaim)
+    }
+
+    func testExternalEventFormattingLocalizesKnownEvents() {
+        let claimed = ExternalEvent(id: "1", eventType: "claimed", actor: "Alice", createdAt: "2026-12-31 14:30:00")
+        XCTAssertEqual(ExternalChannelUi.formatEventText(claimed), "Alice claimed the conversation · 14:30")
+
+        let transferred = ExternalEvent(id: "2", eventType: "transferred", actor: "Alice", target: "Bob", createdAt: "2026-12-31 14:31:00")
+        XCTAssertEqual(ExternalChannelUi.formatEventText(transferred), "Alice transferred to Bob · 14:31")
+
+        let released = ExternalEvent(id: "3", eventType: "released", actor: "Alice", createdAt: "2026-12-31 14:32:00")
+        XCTAssertEqual(ExternalChannelUi.formatEventText(released), "Alice released to queue · 14:32")
+
+        let closed = ExternalEvent(id: "4", eventType: "closed", actor: "Alice", createdAt: "2026-12-31 14:33:00")
+        XCTAssertEqual(ExternalChannelUi.formatEventText(closed), "Alice closed the conversation · 14:33")
+
+        let reopened = ExternalEvent(id: "5", eventType: "reopened", createdAt: "2026-12-31 14:34:00")
+        XCTAssertEqual(ExternalChannelUi.formatEventText(reopened), "Conversation reopened · 14:34")
+    }
 }

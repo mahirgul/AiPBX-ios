@@ -245,3 +245,8 @@
 "%@ removed %@ from the group" = "%@ 将 %@ 移出了群组";
 "%@ left the group" = "%@ 退出了群组";
 "%@ updated the group info" = "%@ 更新了群组信息";
+"%@ claimed the conversation" = "%@ 认领了会话";
+"%@ transferred to %@" = "%@ 已转接给 %@";
+"%@ released to queue" = "%@ 已释放回队列";
+"%@ closed the conversation" = "%@ 关闭了会话";
+"Conversation reopened" = "会话已重新打开";

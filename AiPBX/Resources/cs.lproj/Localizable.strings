@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ odebral(a) %@ ze skupiny";
 "%@ left the group" = "%@ opustil(a) skupinu";
 "%@ updated the group info" = "%@ aktualizoval(a) informace o skupině";
+"%@ claimed the conversation" = "%@ převzal(a) konverzaci";
+"%@ transferred to %@" = "%@ předal(a) uživateli %@";
+"%@ released to queue" = "%@ vrátil(a) do fronty";
+"%@ closed the conversation" = "%@ uzavřel(a) konverzaci";
+"Conversation reopened" = "Konverzace znovu otevřena";

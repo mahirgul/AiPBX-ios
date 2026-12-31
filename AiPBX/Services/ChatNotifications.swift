@@ -171,8 +171,11 @@ public final class ChatNotifications {
             }
             if let idx = appState.conversations.firstIndex(where: { $0.id == convId }) {
                 appState.conversations[idx].unreadCount = 0
+            } else {
+                await appState.refreshConversations()
             }
             clearDeliveredForConversation(convId)
+            appState.syncAppBadge()
         } catch {
             AppLogManager.shared.warn("ChatNotifications", "Notification reply failed for conversation \(convId): \(error.localizedDescription)")
             post(convId: convId, title: title, body: L("Not sent: %@", error.localizedDescription), silent: true)

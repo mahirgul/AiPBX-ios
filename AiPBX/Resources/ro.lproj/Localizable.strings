@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ a eliminat pe %@ din grup";
 "%@ left the group" = "%@ a părăsit grupul";
 "%@ updated the group info" = "%@ a actualizat informațiile grupului";
+"%@ claimed the conversation" = "%@ a preluat conversația";
+"%@ transferred to %@" = "%@ a transferat către %@";
+"%@ released to queue" = "%@ a returnat în coadă";
+"%@ closed the conversation" = "%@ a închis conversația";
+"Conversation reopened" = "Conversație redeschisă";

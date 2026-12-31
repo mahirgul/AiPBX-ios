@@ -8,3 +8,8 @@
 "%@ removed %@ from the group" = "%@ removed %@ from the group";
 "%@ left the group" = "%@ left the group";
 "%@ updated the group info" = "%@ updated the group info";
+"%@ claimed the conversation" = "%@ claimed the conversation";
+"%@ transferred to %@" = "%@ transferred to %@";
+"%@ released to queue" = "%@ released to queue";
+"%@ closed the conversation" = "%@ closed the conversation";
+"Conversation reopened" = "Conversation reopened";

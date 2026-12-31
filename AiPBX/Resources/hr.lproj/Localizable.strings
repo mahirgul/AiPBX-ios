@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ je uklonio/la %@ iz grupe";
 "%@ left the group" = "%@ je napustio/la grupu";
 "%@ updated the group info" = "%@ je ažurirao/la podatke o grupi";
+"%@ claimed the conversation" = "%@ je preuzeo/la razgovor";
+"%@ transferred to %@" = "%@ je prebacio/la na %@";
+"%@ released to queue" = "%@ je vratio/la u red čekanja";
+"%@ closed the conversation" = "%@ je zatvorio/la razgovor";
+"Conversation reopened" = "Razgovor je ponovno otvoren";

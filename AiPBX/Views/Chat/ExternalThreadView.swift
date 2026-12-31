@@ -95,41 +95,34 @@ public struct ExternalThreadView: View {
         return agents.filter { myUid <= 0 || $0.id != myUid }
     }
 
-    private var supportsQueue: Bool {
-        guard let ch = channelInfo else { return false }
-        return ch.supports("claim") || ch.supports("transfer") || ch.supports("release") || ch.supports("close")
+    private var resolvedChannelInfo: ExternalChannelInfo? {
+        channelInfo ?? appState.externalChannels.first(where: { $0.slug.lowercased() == channelSlug.lowercased() })
     }
 
-    private var isMine: Bool {
-        guard let t = activeThread else { return !supportsQueue }
-        let myUid = appState.userProfile?.id ?? 0
-        return !supportsQueue || (t.status == "assigned" && (myUid <= 0 || t.assignedUserId == myUid))
+    private var access: ExternalChannelUi.ThreadAccess {
+        ExternalChannelUi.threadAccess(
+            readOnly: readOnly,
+            channelInfo: resolvedChannelInfo,
+            thread: activeThread,
+            myUserId: appState.userProfile?.id ?? 0
+        )
     }
 
-    private var isUnassigned: Bool {
-        guard let t = activeThread else { return false }
-        return supportsQueue && t.status == "unassigned"
-    }
-
-    private var isClosed: Bool {
-        guard let t = activeThread else { return false }
-        return supportsQueue && t.status == "closed"
-    }
-
-    private var canWrite: Bool {
-        guard !readOnly, let t = activeThread else { return !readOnly }
-        return isMine && !isClosed && t.windowOpen
-    }
+    private var supportsQueue: Bool { access.supportsQueue }
+    private var isMine: Bool { access.isMine }
+    private var isUnassigned: Bool { access.isUnassigned }
+    private var isClosed: Bool { access.isClosed }
+    private var canWrite: Bool { access.canWrite }
 
     private var channelColor: Color {
         ExternalChannelUi.color(
-            hex: channelInfo?.color ?? activeThread?.channelColor,
-            iconKey: channelInfo?.icon ?? activeThread?.channelIcon
+            hex: resolvedChannelInfo?.color ?? activeThread?.channelColor,
+            iconKey: resolvedChannelInfo?.icon ?? activeThread?.channelIcon
         )
     }
 
     private var channelIcon: String {
-        ExternalChannelUi.symbolName(for: channelInfo?.icon ?? activeThread?.channelIcon)
+        ExternalChannelUi.symbolName(for: resolvedChannelInfo?.icon ?? activeThread?.channelIcon)
     }
 
     private var timeline: [TimelineEntry] {
@@ -155,7 +148,7 @@ public struct ExternalThreadView: View {
             threadStatusBanner
 
             if let t = activeThread, !readOnly {
-                if isUnassigned && channelInfo?.supports("claim") == true {
+                if access.canClaim {
                     queueClaimBanner
                 } else if isClosed {
                     closedThreadBanner
@@ -388,7 +381,7 @@ public struct ExternalThreadView: View {
             }
 
             VStack(alignment: .leading, spacing: 1) {
-                let chName = channelInfo?.label ?? (activeThread?.channelLabel.isEmpty == false ? activeThread!.channelLabel : channelSlug)
+                let chName = resolvedChannelInfo?.label ?? (activeThread?.channelLabel.isEmpty == false ? activeThread!.channelLabel : channelSlug)
                 let accLabel = activeThread?.accountLabel ?? ""
                 Text(accLabel.isEmpty ? chName : "\(chName) · \(accLabel)")
                     .font(.caption.weight(.semibold))
@@ -402,9 +395,7 @@ public struct ExternalThreadView: View {
 
             Spacer()
 
-            if !readOnly,
-               activeThread?.status == "unassigned",
-               channelInfo?.supports("claim") == true {
+            if access.canClaim {
                 Button(action: { runAction(op: "claim") }) {
                     Text(L("Claim"))
                         .font(.caption.weight(.semibold))
@@ -443,7 +434,7 @@ public struct ExternalThreadView: View {
                 .font(.caption)
                 .foregroundColor(.primary)
             Spacer()
-            if channelInfo?.supports("templates") == true {
+            if resolvedChannelInfo?.supports("templates") == true {
                 Button(action: openTemplateSheet) {
                     Text(L("Template"))
                         .font(.caption.weight(.semibold))
@@ -491,7 +482,7 @@ public struct ExternalThreadView: View {
                 .font(.caption)
                 .foregroundColor(.primary)
             Spacer()
-            if channelInfo?.supports("templates") == true, activeThread?.accountId.isEmpty == false {
+            if resolvedChannelInfo?.supports("templates") == true, activeThread?.accountId.isEmpty == false {
                 Button(action: openTemplateSheet) {
                     Text(L("Template"))
                         .font(.caption.weight(.semibold))
@@ -525,8 +516,8 @@ public struct ExternalThreadView: View {
     @ViewBuilder
     private var toolbarMenu: some View {
         Menu {
-            if !readOnly, let ch = channelInfo {
-                if ch.supports("claim"), !isMine {
+            if !readOnly, let ch = resolvedChannelInfo {
+                if access.canClaim {
                     Button(action: { runAction(op: "claim") }) {
                         Label(L("Claim"), systemImage: "hand.raised")
                     }
@@ -561,8 +552,8 @@ public struct ExternalThreadView: View {
     }
 
     private var composerBar: some View {
-        let supportsAttachments = channelInfo?.supports("attachments") == true
-        let supportsTemplates = channelInfo?.supports("templates") == true && activeThread?.accountId.isEmpty == false
+        let supportsAttachments = resolvedChannelInfo?.supports("attachments") == true
+        let supportsTemplates = resolvedChannelInfo?.supports("templates") == true && activeThread?.accountId.isEmpty == false
         return ChatComposerBar(
             inputText: $inputText,
             selectedPhotoItem: $selectedPhotoItem,
@@ -781,13 +772,7 @@ public struct ExternalThreadView: View {
     }
 
     private func formatEventText(_ evt: ExternalEvent) -> String {
-        var parts: [String] = []
-        if !evt.actor.isEmpty { parts.append(evt.actor) }
-        if !evt.eventType.isEmpty { parts.append(evt.eventType.replacingOccurrences(of: "_", with: " ")) }
-        if !evt.target.isEmpty { parts.append("→ \(evt.target)") }
-        let ts = ExternalChannelUi.shortTimestamp(evt.createdAt)
-        if !ts.isEmpty { parts.append(ts) }
-        return parts.joined(separator: " · ")
+        ExternalChannelUi.formatEventText(evt)
     }
 
     private func mediaIconName(_ msg: ExternalMessage) -> String {

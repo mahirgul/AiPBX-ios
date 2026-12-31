@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ αφαίρεσε τον/την %@ από την ομάδα";
 "%@ left the group" = "%@ αποχώρησε από την ομάδα";
 "%@ updated the group info" = "%@ ενημέρωσε τις πληροφορίες της ομάδας";
+"%@ claimed the conversation" = "%@ ανέλαβε τη συνομιλία";
+"%@ transferred to %@" = "%@ μεταβίβασε σε %@";
+"%@ released to queue" = "%@ επέστρεψε στην ουρά";
+"%@ closed the conversation" = "%@ έκλεισε τη συνομιλία";
+"Conversation reopened" = "Η συνομιλία άνοιξε ξανά";

@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ poisti käyttäjän %@ ryhmästä";
 "%@ left the group" = "%@ poistui ryhmästä";
 "%@ updated the group info" = "%@ päivitti ryhmän tiedot";
+"%@ claimed the conversation" = "%@ otti keskustelun hoitoonsa";
+"%@ transferred to %@" = "%@ siirsi käyttäjälle %@";
+"%@ released to queue" = "%@ palautti jonoon";
+"%@ closed the conversation" = "%@ sulki keskustelun";
+"Conversation reopened" = "Keskustelu avattiin uudelleen";

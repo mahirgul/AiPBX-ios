@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ heeft %@ uit de groep verwijderd";
 "%@ left the group" = "%@ heeft de groep verlaten";
 "%@ updated the group info" = "%@ heeft de groepsinformatie bijgewerkt";
+"%@ claimed the conversation" = "%@ heeft het gesprek overgenomen";
+"%@ transferred to %@" = "%@ heeft doorgeschakeld naar %@";
+"%@ released to queue" = "%@ heeft teruggezet in de wachtrij";
+"%@ closed the conversation" = "%@ heeft het gesprek gesloten";
+"Conversation reopened" = "Gesprek heropend";

@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ a retiré %@ du groupe";
 "%@ left the group" = "%@ a quitté le groupe";
 "%@ updated the group info" = "%@ a mis à jour les informations du groupe";
+"%@ claimed the conversation" = "%@ a pris la conversation en charge";
+"%@ transferred to %@" = "%@ a transféré à %@";
+"%@ released to queue" = "%@ a renvoyé dans la file d’attente";
+"%@ closed the conversation" = "%@ a fermé la conversation";
+"Conversation reopened" = "Conversation rouverte";

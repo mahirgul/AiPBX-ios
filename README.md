@@ -1,13 +1,15 @@
 # AiPBX iOS App
 
+- **App Store:** [Download on the App Store](https://apps.apple.com/app/aipbx/id6852439546)
 - **Platform:** iOS 16.0+ (iPhone and iPad)
-- **Built with:** SwiftUI, WebKit (JsSIP WebRTC engine), CallKit, URLSession WebSocket, Combine
+- **Built with:** SwiftUI, JavaScriptCore (in-process JsSIP signaling), native WebRTC (`WebRTC.xcframework`), CallKit, `URLSessionWebSocketTask`, Combine
 - **Bundle ID:** `mhrgl.AiPBX.bid`
-- **Build:** GitHub Actions (`macos-14`, Xcode 15/16)
+- **Version:** this repository's root `VERSION` (`project.yml` / `AiPBX.xcodeproj` stay synced)
+- **Build:** GitHub Actions (`macos-26-intel`, Xcode)
 - **Main Server Repository:** [AiPBX](https://github.com/mahirgul/AiPBX)
 - **Android App Repository:** [AiPBX-Android](https://github.com/mahirgul/AiPBX-Android)
 
-A native iOS client for an AiPBX server: calls over WebRTC, chat, call history and the company directory. It talks only to the user's own PBX.
+A native iOS client for an AiPBX server: audio and video calls over native WebRTC with in-process JavaScriptCore SIP signaling (no out-of-process `WKWebView`), internal & external chat, voicemail, call history, and the company directory. It talks only to the user's own PBX.
 
 ## Screens (five tabs)
 
@@ -37,11 +39,11 @@ The unsigned IPA of CI has no `aps-environment` entitlement; to receive pushes t
 
 ## Automatic Build (GitHub Actions)
 
-`.github/workflows/build.yml` builds the app on GitHub's macOS runners (`macos-14`):
+`.github/workflows/build.yml` builds the app on GitHub's macOS runners (`macos-26-intel`):
 
 - **Triggers:** pushes and pull requests to `main`, or manual run via *Run workflow*.
 - **Artifacts:**
-  - `AiPBX-unsigned.ipa`: a device build for an appropriate sideloading/signing workflow. It is not an App Store release; ordinary device installation requires a valid signing/provisioning setup.
+  - `AiPBX-unsigned.ipa`: an unsigned device build for local re-signing/sideloading workflows (ordinary users should install the official signed build from the [App Store](https://apps.apple.com/app/aipbx/id6852439546)).
   - `AiPBX-Simulator.zip`: an `.app` to drag into the Xcode simulator.
 
 The client has its own repository, version and release workflow. Publishing a server release does

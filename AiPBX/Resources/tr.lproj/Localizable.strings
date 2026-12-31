@@ -278,3 +278,8 @@
 "%@ removed %@ from the group" = "%@, %@ kullanıcısını gruptan çıkardı";
 "%@ left the group" = "%@ gruptan ayrıldı";
 "%@ updated the group info" = "%@ grup bilgilerini güncelledi";
+"%@ claimed the conversation" = "%@ konuşmayı üstlendi";
+"%@ transferred to %@" = "%@, %@ kullanıcısına devretti";
+"%@ released to queue" = "%@ kuyruğa bıraktı";
+"%@ closed the conversation" = "%@ konuşmayı kapattı";
+"Conversation reopened" = "Konuşma yeniden açıldı";

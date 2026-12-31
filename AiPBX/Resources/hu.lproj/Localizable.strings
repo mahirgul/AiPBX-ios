@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ eltávolította %@ felhasználót a csoportból";
 "%@ left the group" = "%@ kilépett a csoportból";
 "%@ updated the group info" = "%@ frissítette a csoport adatait";
+"%@ claimed the conversation" = "%@ átvette a beszélgetést";
+"%@ transferred to %@" = "%@ átirányította ide: %@";
+"%@ released to queue" = "%@ visszaadta a várólistára";
+"%@ closed the conversation" = "%@ lezárta a beszélgetést";
+"Conversation reopened" = "Beszélgetés újranyitva";

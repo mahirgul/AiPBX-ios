@@ -631,11 +631,25 @@ public struct ChatRoomView: View {
     }
 
     private func markRead() {
-        if let lastId = messages.last?.id {
-            ChatWebSocketManager.shared.markAsRead(conversationId: conversation.id, lastMessageId: lastId)
+        if let lastId = messages.last(where: { $0.id > 0 })?.id {
+            if ChatWebSocketManager.shared.isConnected {
+                ChatWebSocketManager.shared.markAsRead(conversationId: conversation.id, lastMessageId: lastId)
+            } else if let token = appState.token, !token.isEmpty, !appState.baseUrl.isEmpty {
+                let baseUrl = appState.baseUrl
+                let convId = conversation.id
+                Task {
+                    try? await ApiClient.shared.markChatRead(
+                        baseUrl: baseUrl,
+                        token: token,
+                        convId: convId,
+                        lastMessageId: lastId
+                    )
+                }
+            }
         }
         if let idx = appState.conversations.firstIndex(where: { $0.id == conversation.id }) {
             appState.conversations[idx].unreadCount = 0
         }
+        appState.syncAppBadge()
     }
 }

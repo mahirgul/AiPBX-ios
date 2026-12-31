@@ -22,7 +22,12 @@ public final class SipJsRuntime {
     public init() {}
 
     deinit {
-        reset()
+        // Cancel dispatch sources synchronously: calling reset() with [weak self]
+        // from deinit would always drop out because self is already deallocating.
+        cancelAllTimers()
+        context = nil
+        vm = nil
+        isStarted = false
     }
 
     public func startIfNeeded() {
@@ -35,14 +40,18 @@ public final class SipJsRuntime {
     public func reset() {
         jsQueue.async { [weak self] in
             guard let self = self else { return }
-            for (_, timer) in self.timers {
-                timer.cancel()
-            }
-            self.timers.removeAll()
+            self.cancelAllTimers()
             self.context = nil
             self.vm = nil
             self.isStarted = false
         }
+    }
+
+    private func cancelAllTimers() {
+        for (_, timer) in timers {
+            timer.cancel()
+        }
+        timers.removeAll()
     }
 
     /// Calls a global JS function by name on the dedicated serial JS queue.

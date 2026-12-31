@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 import hashlib
 
 def gen_id(name):
@@ -10,23 +11,33 @@ root_dir = os.path.abspath(os.path.dirname(__file__))
 app_dir = os.path.join(root_dir, "AiPBX")
 
 version_file = os.path.join(root_dir, "VERSION")
-app_version = "1.50.39"
-if os.path.isfile(version_file):
-    with open(version_file, "r", encoding="utf-8") as vf:
-        app_version = vf.read().strip() or "1.50.39"
-build_number = "79"
-webrtc_version = "159.0.0"
 project_yml = os.path.join(root_dir, "project.yml")
+
+yml_text = ""
 if os.path.isfile(project_yml):
-    import re
     with open(project_yml, "r", encoding="utf-8") as pf:
         yml_text = pf.read()
-        m = re.search(r'CURRENT_PROJECT_VERSION:\s*"?(\d+)"?', yml_text)
-        if m:
-            build_number = m.group(1)
-        mw = re.search(r'exactVersion:\s*([0-9.]+)', yml_text)
-        if mw:
-            webrtc_version = mw.group(1)
+
+app_version = ""
+if os.path.isfile(version_file):
+    with open(version_file, "r", encoding="utf-8") as vf:
+        app_version = vf.read().strip()
+if not app_version:
+    mv = re.search(r'MARKETING_VERSION:\s*"?([0-9.]+)"?', yml_text)
+    if mv:
+        app_version = mv.group(1)
+if not app_version:
+    raise SystemExit("Unable to determine MARKETING_VERSION from VERSION or project.yml")
+
+m = re.search(r'CURRENT_PROJECT_VERSION:\s*"?(\d+)"?', yml_text)
+if not m:
+    raise SystemExit("Unable to determine CURRENT_PROJECT_VERSION from project.yml")
+build_number = m.group(1)
+
+mw = re.search(r'exactVersion:\s*([0-9.]+)', yml_text)
+if not mw:
+    raise SystemExit("Unable to determine WebRTC exactVersion from project.yml")
+webrtc_version = mw.group(1)
 
 test_dir = os.path.join(root_dir, "AiPBXTests")
 test_swift_files = []

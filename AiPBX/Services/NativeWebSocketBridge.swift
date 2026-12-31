@@ -92,6 +92,13 @@ public final class NativeWebSocketBridge: NSObject, URLSessionWebSocketDelegate 
             for entry in active where !entry.isClosed {
                 entry.isClosed = true
                 entry.task.cancel(with: .normalClosure, reason: nil)
+                self.emit([
+                    "socketId": entry.socketId,
+                    "event": "close",
+                    "code": URLSessionWebSocketTask.CloseCode.normalClosure.rawValue,
+                    "reason": "",
+                    "wasClean": true,
+                ])
             }
         }
     }

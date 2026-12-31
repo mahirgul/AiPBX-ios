@@ -108,4 +108,91 @@ public enum ExternalChannelUi {
         let safe = max(0, totalSeconds)
         return String(format: "%02d:%02d", safe / 60, safe % 60)
     }
+
+    public struct ThreadAccess: Equatable {
+        public let supportsQueue: Bool
+        public let isMine: Bool
+        public let isUnassigned: Bool
+        public let isClosed: Bool
+        public let canWrite: Bool
+        public let canClaim: Bool
+    }
+
+    /// Computes external-thread ownership and composer/claim permissions without exposing
+    /// write or claim controls before channel capabilities and thread state are loaded.
+    public static func threadAccess(
+        readOnly: Bool,
+        channelInfo: ExternalChannelInfo?,
+        thread: ExternalThread?,
+        myUserId: Int
+    ) -> ThreadAccess {
+        guard let ch = channelInfo else {
+            return ThreadAccess(
+                supportsQueue: false,
+                isMine: false,
+                isUnassigned: false,
+                isClosed: false,
+                canWrite: false,
+                canClaim: false
+            )
+        }
+        let supportsQueue = ch.supports("claim")
+            || ch.supports("transfer")
+            || ch.supports("release")
+            || ch.supports("close")
+        guard let t = thread else {
+            return ThreadAccess(
+                supportsQueue: supportsQueue,
+                isMine: false,
+                isUnassigned: false,
+                isClosed: false,
+                canWrite: false,
+                canClaim: false
+            )
+        }
+        let isMine = !supportsQueue || (t.status == "assigned" && (myUserId <= 0 || t.assignedUserId == myUserId))
+        let isUnassigned = supportsQueue && t.status == "unassigned"
+        let isClosed = supportsQueue && t.status == "closed"
+        let canWrite = !readOnly && isMine && !isClosed && t.windowOpen
+        let canClaim = !readOnly && ch.supports("claim") && isUnassigned
+        return ThreadAccess(
+            supportsQueue: supportsQueue,
+            isMine: isMine,
+            isUnassigned: isUnassigned,
+            isClosed: isClosed,
+            canWrite: canWrite,
+            canClaim: canClaim
+        )
+    }
+
+    public static func formatEventText(_ evt: ExternalEvent) -> String {
+        let actor = evt.actor.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = evt.target.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackActor = actor.isEmpty ? L("Agent") : actor
+        let base: String
+        switch evt.eventType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "claimed":
+            base = L("%@ claimed the conversation", fallbackActor)
+        case "transferred":
+            let fallbackTarget = target.isEmpty ? L("Agent") : target
+            base = L("%@ transferred to %@", fallbackActor, fallbackTarget)
+        case "released":
+            base = L("%@ released to queue", fallbackActor)
+        case "closed":
+            base = L("%@ closed the conversation", fallbackActor)
+        case "reopened":
+            base = L("Conversation reopened")
+        default:
+            var parts: [String] = []
+            if !actor.isEmpty { parts.append(actor) }
+            if !evt.eventType.isEmpty { parts.append(evt.eventType.replacingOccurrences(of: "_", with: " ")) }
+            if !target.isEmpty { parts.append("→ \(target)") }
+            base = parts.joined(separator: " · ")
+        }
+        let ts = shortTimestamp(evt.createdAt)
+        if !ts.isEmpty && !base.isEmpty {
+            return "\(base) · \(ts)"
+        }
+        return base.isEmpty ? ts : base
+    }
 }

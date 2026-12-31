@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@, %@ istifadəçisini qrupdan çıxardı";
 "%@ left the group" = "%@ qrupdan ayrıldı";
 "%@ updated the group info" = "%@ qrup məlumatlarını yenilədi";
+"%@ claimed the conversation" = "%@ söhbəti öhdəsinə götürdü";
+"%@ transferred to %@" = "%@ söhbəti %@ istifadəçisinə yönləndirdi";
+"%@ released to queue" = "%@ növbəyə qaytardı";
+"%@ closed the conversation" = "%@ söhbəti bağladı";
+"Conversation reopened" = "Söhbət yenidən açıldı";

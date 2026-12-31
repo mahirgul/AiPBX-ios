@@ -246,3 +246,8 @@
 "%@ removed %@ from the group" = "%@ видалив(ла) %@ з групи";
 "%@ left the group" = "%@ покинув(ла) групу";
 "%@ updated the group info" = "%@ оновив(ла) інформацію про групу";
+"%@ claimed the conversation" = "%@ взяв(ла) діалог у роботу";
+"%@ transferred to %@" = "%@ передав(ла) %@";
+"%@ released to queue" = "%@ повернув(ла) у чергу";
+"%@ closed the conversation" = "%@ закрив(ла) діалог";
+"Conversation reopened" = "Діалог знову відкрито";
