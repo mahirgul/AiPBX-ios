@@ -741,16 +741,41 @@ public struct ExternalThreadView: View {
 
     private func eventPill(_ evt: ExternalEvent) -> some View {
         let label = formatEventText(evt)
-        return HStack {
-            Spacer()
-            Text(label)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Color(.systemGray6))
-                .clipShape(Capsule())
-            Spacer()
+        let note = evt.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(spacing: 5) {
+            HStack {
+                Spacer()
+                Text(label)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color(.systemGray6))
+                    .clipShape(Capsule())
+                Spacer()
+            }
+            if !note.isEmpty {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "note.text")
+                        .font(.caption2)
+                        .foregroundColor(.orange)
+                        .padding(.top, 1)
+                    Text(note)
+                        .font(.caption)
+                        .foregroundColor(.primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.orange.opacity(0.12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.orange.opacity(0.35), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(maxWidth: 300)
+            }
         }
         .padding(.vertical, 2)
     }
@@ -760,7 +785,6 @@ public struct ExternalThreadView: View {
         if !evt.actor.isEmpty { parts.append(evt.actor) }
         if !evt.eventType.isEmpty { parts.append(evt.eventType.replacingOccurrences(of: "_", with: " ")) }
         if !evt.target.isEmpty { parts.append("→ \(evt.target)") }
-        if !evt.note.isEmpty { parts.append(evt.note) }
         let ts = ExternalChannelUi.shortTimestamp(evt.createdAt)
         if !ts.isEmpty { parts.append(ts) }
         return parts.joined(separator: " · ")
