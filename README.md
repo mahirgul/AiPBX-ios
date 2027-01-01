@@ -16,7 +16,7 @@ A native iOS client for an AiPBX server: audio and video calls over native WebRT
 1. **Keypad:** 3x4 DTMF keypad and dialling, SIP registration status (connected, connecting, not connected); the call screen (`ActiveCallView`) with mute, keypad, speaker, hold and a call timer; iOS system call and lock screen integration (`CallKit`, `AudioSessionManager`).
 2. **History:** the PBX call records (`/api/mobile/call_history.php`), filters for all, missed, incoming and outgoing, call back with one tap.
 3. **Contacts:** the PBX directory (`/api/mobile/contacts.php`) with presence and role badges; call or chat with one tap.
-4. **Chat:** direct and group chats over `URLSessionWebSocketTask` (messages, typing, presence), group management, filters for all, direct and groups. Tap an image to open the native full-screen viewer;
+4. **Chat:** direct and group chats over `URLSessionWebSocketTask` (messages, typing, presence), group management, filters for all, direct and groups, plus a unified **External Inbox** (`Internal | External` switcher when WhatsApp, Telegram, Messenger, or SMS plugins are enabled) with inline image/audio playback, live voice-note recording, highlighted internal agent transfer notes, and claim/transfer/resolve workflows. Tap an image to open the native full-screen viewer;
    pinch to zoom, pan while zoomed, double-tap to toggle zoom, or use the share sheet after download.
 5. **PBX:** do-not-disturb (`/api/mobile/features.php`), call forwarding (always, busy, no answer) with ring time (10–45 s), the in-app log viewer (`LogViewerView`, `AppLogManager`) with export through the share sheet.
 
@@ -24,16 +24,18 @@ A native iOS client for an AiPBX server: audio and video calls over native WebRT
 
 The iOS counterpart of Android's FCM layer. After sign-in the app registers two tokens with the PBX through `/api/mobile/fcm_token.php` (`push_type = apns`):
 
-- **APNs token:** chat messages, being added to a group, the test notification. The notification's **Reply** field works without opening the app.
+- **APNs token:** internal & external chat messages (with deep-linking and server-computed `aps.badge` unread counts), being added to a group, and test notifications. The notification's **Reply** field works without opening the app.
 - **PushKit VoIP token:** incoming calls. The call rings at once on the CallKit screen; in the background the app renews its session and registers with SIP, and the PBX sends the INVITE once it sees the mobile registration. If "Answer" is pressed before the INVITE arrives, the call is answered as soon as it does.
 
 The session (server + 30-day token) is kept in the Keychain; when iOS starts the app for a push while it is closed, it signs in again through `/api/mobile/refresh.php`. Signing out removes the tokens from the server.
 
-**What Apple requires (entered in the portal, *System → Push → APNs*):**
+**Two ways to configure APNs on the server (*System → Push Notifications*):**
 
-1. Apple Developer → Keys → a **.p8 key** with "Apple Push Notifications service (APNs)"; its **Key ID** and the **Team ID**.
-2. The **bundle ID** the app is signed with (default `mhrgl.AiPBX.bid`); the App ID needs the *Push Notifications* capability.
-3. **Environment:** *Sandbox* for builds signed with a development profile, *Production* for App Store / TestFlight / ad hoc / enterprise.
+1. **Zero-config via AiPBX Push Relay (for the official App Store app):** Use the open-source, stateless **AiPBX Push Relay** (`push.aipbx.bid`, source in [AiPBX-push-relay](https://github.com/mahirgul/AiPBX-push-relay)) — no Apple Developer account or `.p8` key required.
+2. **Direct APNs credentials (for self-signed or commercial white-label builds):** Enter your own Apple Developer credentials under *System → Push Notifications → APNs*:
+   - Apple Developer → Keys → a **.p8 key** with "Apple Push Notifications service (APNs)", its **Key ID**, and your **Team ID**.
+   - The **bundle ID** the app is signed with (default `mhrgl.AiPBX.bid`); the App ID needs the *Push Notifications* capability.
+   - **Environment:** *Sandbox* for builds signed with a development profile, *Production* for App Store / TestFlight / ad hoc / enterprise.
 
 The unsigned IPA of CI has no `aps-environment` entitlement; to receive pushes the app must be re-signed with a profile that has the push capability (free-account AltStore/Sideloadly signatures usually cannot).
 
