@@ -19,8 +19,8 @@ targets:
       base:
         PRODUCT_NAME: AiPBX
         PRODUCT_BUNDLE_IDENTIFIER: mhrgl.AiPBX.bid
-        MARKETING_VERSION: "1.86.3"
-        CURRENT_PROJECT_VERSION: "93"
+        MARKETING_VERSION: "1.87.0"
+        CURRENT_PROJECT_VERSION: "94"
         INFOPLIST_FILE: AiPBX/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: AiPBX/Resources/AiPBX.entitlements
         TARGETED_DEVICE_FAMILY: "1"
