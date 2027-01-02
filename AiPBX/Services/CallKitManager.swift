@@ -152,9 +152,13 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     /// not come was given up by the caller, so it must not ring on until `pushCallWait`.
     public func sipDidRegister() {
         guard let uuid = pushCallUUID else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.inviteWaitAfterRegister) { [weak self] in
+        // Replaces the running timeout: after a reconnect only the latest registration counts.
+        pushCallTimeout?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in
             self?.expirePushedCall(uuid, reason: .unanswered)
         }
+        pushCallTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.inviteWaitAfterRegister, execute: timeout)
     }
 
     private func expirePushedCall(_ uuid: UUID, reason: CXCallEndedReason) {
