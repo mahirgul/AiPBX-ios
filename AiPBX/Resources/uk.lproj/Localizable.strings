@@ -251,3 +251,4 @@
 "%@ released to queue" = "%@ повернув(ла) у чергу";
 "%@ closed the conversation" = "%@ закрив(ла) діалог";
 "Conversation reopened" = "Діалог знову відкрито";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "Push-сповіщення вимкнено на АТС. Дзвінки не надходитимуть, поки застосунок закрито. Попросіть адміністратора увімкнути їх.";

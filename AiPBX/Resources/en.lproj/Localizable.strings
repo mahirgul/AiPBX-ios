@@ -13,3 +13,4 @@
 "%@ released to queue" = "%@ released to queue";
 "%@ closed the conversation" = "%@ closed the conversation";
 "Conversation reopened" = "Conversation reopened";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them.";

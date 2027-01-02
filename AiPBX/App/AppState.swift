@@ -22,6 +22,8 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     @Published public var userProfile: UserProfile? = nil
     @Published public var token: String? = nil
     @Published public var sipCredentials: SipCredentials? = nil
+    /// nil until the PBX says so; false means calls cannot ring while the app is closed.
+    @Published public private(set) var pushEnabledOnServer: Bool? = nil
 
     // MARK: - Engine & Call State
     @Published public var connectionStatus: ConnectionStatus = .disconnected
@@ -95,6 +97,9 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
                       let currentBase = self.cleanUrl(self.baseUrl),
                       currentBase == self.cleanUrl(refreshedBaseUrl),
                       self.token == oldToken else { return }
+                if let pushEnabled = res.pushConfig?.enabled {
+                    self.pushEnabledOnServer = pushEnabled
+                }
                 if let newTok = res.token, !newTok.isEmpty {
                     self.token = newTok
                     ChatWebSocketManager.shared.updateReconnectToken(baseUrl: self.baseUrl, token: newTok)
@@ -201,6 +206,10 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         self.token = res.token
         self.userProfile = res.user
         self.sipCredentials = res.sip
+        self.pushEnabledOnServer = res.pushConfig?.enabled
+        if res.pushConfig?.enabled == false {
+            AppLogManager.shared.warn("AppState", "Push is off on the PBX: calls cannot ring while the app is closed")
+        }
         self.isLoggedIn = true
         self.isLoading = false
 
@@ -435,6 +444,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         token = nil
         userProfile = nil
         sipCredentials = nil
+        pushEnabledOnServer = nil
         callHistory.removeAll()
         contacts.removeAll()
         onlineExtensions.removeAll()
@@ -508,9 +518,14 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
     /// Always force-replaces any zombie background socket so registration happens immediately.
     public func wakeForIncomingCall() async {
         if !isLoggedIn {
-            if !(await restoreSessionIfNeeded()) {
-                CallKitManager.shared.failPushedCall()
+            // The radio may still be waking up: one failed request must not lose the call.
+            // A rejected session is cleared from the Keychain, which ends the retries.
+            for _ in 0..<30 { // ends sooner with the pushed call (needsSipConnection)
+                if await restoreSessionIfNeeded() { return }
+                guard SessionStore.load() != nil, CallKitManager.shared.needsSipConnection else { break }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
+            CallKitManager.shared.failPushedCall()
             return
         }
         if sipRegistrationPending {

@@ -251,3 +251,4 @@
 "%@ released to queue" = "%@ je vratio/la u red čekanja";
 "%@ closed the conversation" = "%@ je zatvorio/la razgovor";
 "Conversation reopened" = "Razgovor je ponovo otvoren";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "Push obaveštenja su isključena na centrali. Pozivi neće zvoniti dok je aplikacija zatvorena. Zamolite administratora da ih uključi.";

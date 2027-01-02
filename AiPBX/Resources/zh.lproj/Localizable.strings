@@ -250,3 +250,4 @@
 "%@ released to queue" = "%@ 已释放回队列";
 "%@ closed the conversation" = "%@ 关闭了会话";
 "Conversation reopened" = "会话已重新打开";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "PBX 已关闭推送通知。应用关闭时来电不会响铃。请联系管理员启用。";

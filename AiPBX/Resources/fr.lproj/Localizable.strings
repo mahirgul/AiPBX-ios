@@ -251,3 +251,4 @@
 "%@ released to queue" = "%@ a renvoyé dans la file d’attente";
 "%@ closed the conversation" = "%@ a fermé la conversation";
 "Conversation reopened" = "Conversation rouverte";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "Les notifications push sont désactivées sur le PBX. Les appels ne sonneront pas lorsque l'application est fermée. Demandez à votre administrateur de les activer.";
