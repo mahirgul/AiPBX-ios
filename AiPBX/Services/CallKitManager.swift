@@ -24,6 +24,11 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     private var declinedPush: DeclinedPushRecord?
     /// How long a pushed call waits for the INVITE (the PBX waits up to 30 s for the app).
     private static let pushCallWait: TimeInterval = 35
+    /// Once registered, the INVITE follows within a second (the PBX polls every 0.5 s).
+    /// Nothing after this long means the caller has hung up.
+    private static let inviteWaitAfterRegister: TimeInterval = 8
+    /// How long a declined pushed call stays reachable so its INVITE can be rejected.
+    private static let declinedInviteWait: TimeInterval = 20
 
     /// What the SIP engine should do with an INVITE.
     public enum IncomingCallDecision {
@@ -44,6 +49,11 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
 
     public var hasActiveCallUUID: Bool {
         currentCallUUID != nil
+    }
+
+    /// A call is up, announced by a push, or declined with its INVITE still to be rejected.
+    public var needsSipConnection: Bool {
+        currentCallUUID != nil || pushCallUUID != nil || (declinedPush.map { $0.until > Date() } ?? false)
     }
 
     private override init() {
@@ -128,16 +138,29 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
         reportIncomingCall(uuid: uuid, callerName: callerName, callerNumber: callerNumber, hasVideo: hasVideo, completion: completion)
 
         let timeout = DispatchWorkItem { [weak self] in
-            guard let self = self, self.pushCallUUID == uuid else { return }
-            AppLogManager.shared.warn("CallKit", "The pushed call's INVITE did not arrive; ending it")
-            self.provider.reportCall(with: uuid, endedAt: Date(), reason: .failed)
-            if self.currentCallUUID == uuid { self.currentCallUUID = nil }
-            self.clearPushCall()
-            AudioSessionManager.shared.resetForCallEnded()
-            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
+            self?.expirePushedCall(uuid, reason: .failed)
         }
         pushCallTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pushCallWait, execute: timeout)
+    }
+
+    /// Called by the SIP engine when it is registered: a pushed call whose INVITE still does
+    /// not come was given up by the caller, so it must not ring on until `pushCallWait`.
+    public func sipDidRegister() {
+        guard let uuid = pushCallUUID else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.inviteWaitAfterRegister) { [weak self] in
+            self?.expirePushedCall(uuid, reason: .unanswered)
+        }
+    }
+
+    private func expirePushedCall(_ uuid: UUID, reason: CXCallEndedReason) {
+        guard pushCallUUID == uuid else { return }
+        AppLogManager.shared.warn("CallKit", "The pushed call's INVITE did not arrive; ending it")
+        provider.reportCall(with: uuid, endedAt: Date(), reason: reason)
+        if currentCallUUID == uuid { currentCallUUID = nil }
+        clearPushCall()
+        AudioSessionManager.shared.resetForCallEnded()
+        PushRegistrationManager.shared.endVoipWakeBackgroundTask()
     }
 
     /// Called by the SIP engine for every INVITE. A call announced by a push
@@ -346,14 +369,18 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
             declinedPush = DeclinedPushRecord(
                 callId: pushCallId,
                 normalizedCaller: pushCallCallerNumber ?? "",
-                until: Date().addingTimeInterval(Self.pushCallWait)
+                until: Date().addingTimeInterval(Self.declinedInviteWait)
             )
             clearPushCall()
             if currentCallUUID == action.callUUID {
                 currentCallUUID = nil
                 AudioSessionManager.shared.resetForCallEnded()
             }
-            PushRegistrationManager.shared.endVoipWakeBackgroundTask()
+            // Stay awake to reject the INVITE, so the caller is not left ringing.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.declinedInviteWait) { [weak self] in
+                guard let self = self, !self.needsSipConnection else { return }
+                PushRegistrationManager.shared.endVoipWakeBackgroundTask()
+            }
         } else if currentCallUUID == action.callUUID {
             currentCallUUID = nil
             AudioSessionManager.shared.resetForCallEnded()

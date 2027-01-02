@@ -251,3 +251,4 @@
 "%@ released to queue" = "%@ visszaadta a várólistára";
 "%@ closed the conversation" = "%@ lezárta a beszélgetést";
 "Conversation reopened" = "Beszélgetés újranyitva";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "A push értesítések ki vannak kapcsolva az alközponton. A hívások nem csörögnek, ha az alkalmazás be van zárva. Kérje meg a rendszergazdát, hogy kapcsolja be őket.";

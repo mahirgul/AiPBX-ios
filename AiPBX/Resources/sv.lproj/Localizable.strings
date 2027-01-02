@@ -251,3 +251,4 @@
 "%@ released to queue" = "%@ släppte tillbaka till kön";
 "%@ closed the conversation" = "%@ stängde konversationen";
 "Conversation reopened" = "Konversation öppnad igen";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "Push-notiser är avstängda på växeln. Samtal ringer inte när appen är stängd. Be administratören att aktivera dem.";

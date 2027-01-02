@@ -283,3 +283,4 @@
 "%@ released to queue" = "%@ kuyruğa bıraktı";
 "%@ closed the conversation" = "%@ konuşmayı kapattı";
 "Conversation reopened" = "Konuşma yeniden açıldı";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "Santralde anlık bildirimler kapalı. Uygulama kapalıyken çağrılar çalmaz. Yöneticinizden bildirimleri açmasını isteyin.";

@@ -212,6 +212,20 @@ final class AiPBXCoreTests: XCTestCase {
         )
     }
 
+    func testIdleBackgroundAppGoesOfflineOnlyWhenPushCanWakeIt() {
+        func offline(background: Bool = true, push: Bool = true, needsSip: Bool = false, status: CallStatus = .idle) -> Bool {
+            SipWebRtcEngine.shouldStayOffline(
+                inBackground: background, pushWakeAvailable: push, needsSipConnection: needsSip, callStatus: status)
+        }
+        XCTAssertTrue(offline())
+        XCTAssertTrue(offline(status: .ended))
+        XCTAssertFalse(offline(background: false))
+        XCTAssertFalse(offline(push: false), "Without push the registration is the only way to get a call")
+        XCTAssertFalse(offline(needsSip: true), "A pushed call is waiting for its INVITE")
+        XCTAssertFalse(offline(status: .active))
+        XCTAssertFalse(offline(status: .ringingIncoming))
+    }
+
     func testPushPayloadNumericAndEmptyCallerExtraction() {
         XCTAssertEqual(PushRegistrationManager.extractString("1001"), "1001")
         XCTAssertEqual(PushRegistrationManager.extractString(NSNumber(value: 19000)), "19000")

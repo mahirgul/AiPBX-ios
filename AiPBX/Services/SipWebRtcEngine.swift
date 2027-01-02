@@ -53,6 +53,14 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
     private var lastForceReconnectAt: Date?
     private var lastForegroundResumeAt: Date?
 
+    /// The PBX accepted a VoIP token and has push on, so it can wake the app for a call.
+    /// Only then is it safe to drop the SIP registration in the background.
+    public var pushWakeAvailable = false
+    /// True until the app first becomes active: a VoIP push can launch it straight into the background.
+    private var isInBackground = true
+    private var wentOffline = false
+    private var offlineBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+
     private override init() {
         super.init()
         configureBridges()
@@ -138,7 +146,62 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
     @objc private func handleDidEnterBackground() {
         DispatchQueue.main.async { [weak self] in
             self?.lastBackgroundedAt = Date()
+            self?.isInBackground = true
+            self?.goOfflineIfIdleInBackground()
         }
+    }
+
+    /// Without a call to serve, a backgrounded app must not stay registered: iOS suspends it
+    /// without closing the socket, and the PBX would keep sending INVITEs to that dead contact
+    /// (until the registration expires) instead of a VoIP push.
+    internal static func shouldStayOffline(inBackground: Bool, pushWakeAvailable: Bool,
+                                           needsSipConnection: Bool, callStatus: CallStatus) -> Bool {
+        inBackground && pushWakeAvailable && !needsSipConnection && (callStatus == .idle || callStatus == .ended)
+    }
+
+    private var shouldStayOffline: Bool {
+        Self.shouldStayOffline(
+            inBackground: isInBackground,
+            pushWakeAvailable: pushWakeAvailable,
+            needsSipConnection: CallKitManager.shared.needsSipConnection,
+            callStatus: callStatus
+        )
+    }
+
+    /// Unregisters shortly after the app went to the background or a background call ended.
+    /// The delay lets a BYE or 603 leave first and ignores quick app switches.
+    public func goOfflineIfIdleInBackground() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.isInBackground, self.pushWakeAvailable,
+                  self.offlineBackgroundTask == .invalid else { return }
+            self.offlineBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "SipGoOffline") { [weak self] in
+                self?.endOfflineBackgroundTask()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self = self else { return }
+                guard self.shouldStayOffline else {
+                    self.endOfflineBackgroundTask()
+                    return
+                }
+                AppLogManager.shared.info("SipEngine", "Background: SIP unregistered, calls arrive by VoIP push")
+                self.wentOffline = true
+                self.pendingRegistration = nil
+                self.runtime.callFunction("destroyUA")
+                self.connectionStatus = .disconnected
+                self.delegate?.engineDidUpdateConnectionStatus(.disconnected)
+                // JsSIP sends REGISTER with Expires: 0, then closes the socket within 2 s.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                    self?.endOfflineBackgroundTask()
+                }
+            }
+        }
+    }
+
+    private func endOfflineBackgroundTask() {
+        guard offlineBackgroundTask != .invalid else { return }
+        let taskId = offlineBackgroundTask
+        offlineBackgroundTask = .invalid
+        UIApplication.shared.endBackgroundTask(taskId)
     }
 
     @objc private func handleWillEnterForeground() {
@@ -148,8 +211,15 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
     public func handleAppWillEnterForeground() {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+            self.isInBackground = false
             self.runtime.startIfNeeded()
             let now = Date()
+            if self.wentOffline, let creds = self.lastSipCredentials {
+                self.lastBackgroundedAt = nil
+                self.lastForegroundResumeAt = now
+                self.register(sip: creds, displayName: self.lastDisplayName ?? creds.sipUsername, forceReconnect: true)
+                return
+            }
             // Deduplicate back-to-back willEnterForegroundNotification + SwiftUI scenePhase(.active)
             // and avoid stomping on a VoIP push forceReconnect that just fired.
             if let lastResume = self.lastForegroundResumeAt, now.timeIntervalSince(lastResume) < 1.5 {
@@ -234,6 +304,13 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
             guard let self = self else { return }
             self.lastSipCredentials = sip
             self.lastDisplayName = displayName
+            if self.shouldStayOffline {
+                // Network change or token refresh in the background: register on the next push or foreground.
+                self.wentOffline = true
+                AppLogManager.shared.debug("SipEngine", "Registration deferred: idle in background")
+                return
+            }
+            self.wentOffline = false
             if forceReconnect {
                 self.lastForceReconnectAt = Date()
             }
@@ -489,6 +566,7 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
         pendingRegistration = nil
         lastSipCredentials = nil
         lastDisplayName = nil
+        wentOffline = false
         runtime.callFunction("destroyUA")
         NativeWebSocketBridge.shared.closeAll()
         NativeWebRtcBridge.shared.resetAll()
@@ -555,6 +633,9 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
                 self.connectionStatus = status
                 self.delegate?.engineDidUpdateConnectionStatus(status)
                 AppLogManager.shared.info("SipEngine", "SIP status: \(statusStr)")
+                if status == .connected {
+                    CallKitManager.shared.sipDidRegister()
+                }
             }
 
         case "onStatusQueryResponse":
@@ -635,6 +716,7 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
             let decision = CallKitManager.shared.handleIncomingInvite(callerName: name, callerNumber: number, hasVideo: hasVideo)
             if case .reject = decision {
                 runtime.callFunction("rejectCall")
+                PushRegistrationManager.shared.endVoipWakeBackgroundTask()
                 break
             }
             self.activeCallerName = name

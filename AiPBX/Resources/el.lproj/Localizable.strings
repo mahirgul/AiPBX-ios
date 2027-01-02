@@ -251,3 +251,4 @@
 "%@ released to queue" = "%@ επέστρεψε στην ουρά";
 "%@ closed the conversation" = "%@ έκλεισε τη συνομιλία";
 "Conversation reopened" = "Η συνομιλία άνοιξε ξανά";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "Οι ειδοποιήσεις push είναι απενεργοποιημένες στο PBX. Οι κλήσεις δεν θα χτυπούν όταν η εφαρμογή είναι κλειστή. Ζητήστε από τον διαχειριστή να τις ενεργοποιήσει.";

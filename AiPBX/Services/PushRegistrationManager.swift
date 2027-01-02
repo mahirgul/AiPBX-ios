@@ -67,7 +67,12 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
             await previous?.value
             let recentlySent = key == lastSent
                 && lastSentAt.map { Date().timeIntervalSince($0) < Self.refreshInterval } == true
-            guard state.isLoggedIn, state.baseUrl == base, state.token == token, !recentlySent else { return }
+            guard state.isLoggedIn, state.baseUrl == base, state.token == token else { return }
+            let pushWakeAvailable = voip != nil && state.pushEnabledOnServer == true
+            guard !recentlySent else {
+                SipWebRtcEngine.shared.pushWakeAvailable = pushWakeAvailable
+                return
+            }
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             do {
                 try await ApiClient.shared.registerPushDevice(
@@ -76,6 +81,7 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
                 if state.isLoggedIn && state.baseUrl == base && state.token == token {
                     lastSent = key
                     lastSentAt = Date()
+                    SipWebRtcEngine.shared.pushWakeAvailable = pushWakeAvailable
                 }
                 AppLogManager.shared.info("Push", "Push tokens registered with the PBX")
             } catch {
@@ -89,6 +95,7 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
     public func unregister(baseUrl: String, token: String) {
         lastSent = nil
         lastSentAt = nil
+        SipWebRtcEngine.shared.pushWakeAvailable = false
         let id = deviceId
         let previous = deviceTransaction
         deviceTransaction = Task { @MainActor in
@@ -116,6 +123,8 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
 
     public func endVoipWakeBackgroundTask() {
         let work = { [weak self] in
+            // Every end of a call passes here, also when the wake task ended at answer.
+            SipWebRtcEngine.shared.goOfflineIfIdleInBackground()
             guard let self = self, self.wakeBackgroundTask != .invalid else { return }
             let taskId = self.wakeBackgroundTask
             self.wakeBackgroundTask = .invalid
@@ -152,6 +161,7 @@ public final class PushRegistrationManager: NSObject, PKPushRegistryDelegate {
         Task { @MainActor in
             voipToken = nil
             clearVoipToken = true
+            SipWebRtcEngine.shared.pushWakeAvailable = false
             lastSent = nil
             lastSentAt = nil
             AppLogManager.shared.warn("Push", "VoIP push token invalidated")

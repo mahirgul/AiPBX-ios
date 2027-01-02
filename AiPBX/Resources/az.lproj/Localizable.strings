@@ -251,3 +251,4 @@
 "%@ released to queue" = "%@ növbəyə qaytardı";
 "%@ closed the conversation" = "%@ söhbəti bağladı";
 "Conversation reopened" = "Söhbət yenidən açıldı";
+"Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them." = "PBX-də push bildirişləri söndürülüb. Tətbiq bağlı olduqda zənglər çalmayacaq. Administratorunuzdan onları aktivləşdirməsini xahiş edin.";

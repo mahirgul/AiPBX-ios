@@ -48,6 +48,10 @@ public struct SettingsTabView: View {
                 VStack(spacing: 16) {
                     profileCard
 
+                    if appState.pushEnabledOnServer == false {
+                        pushOffNotice
+                    }
+
                     if canShowAgentSection {
                         agentCard
                     }
@@ -107,6 +111,20 @@ public struct SettingsTabView: View {
     }
 
     // MARK: - Cards
+
+    private var pushOffNotice: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "bell.slash.fill")
+                .foregroundColor(AppTheme.warningAmber)
+                .accessibilityHidden(true)
+            Text(L("Push notifications are off on the PBX. Calls will not ring while the app is closed. Ask your administrator to enable them."))
+                .font(.footnote)
+                .foregroundColor(.primary)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(AppTheme.warningAmberSoft, in: RoundedRectangle(cornerRadius: 14))
+    }
 
     private var profileCard: some View {
         VStack(spacing: 14) {
