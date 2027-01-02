@@ -19,7 +19,10 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     private struct DeclinedPushRecord {
         let callId: String?
         let normalizedCaller: String
+        /// Its INVITE is rejected until then, as long as the PBX may still send it.
         let until: Date
+        /// The app stays registered for it until then.
+        let connectedUntil: Date
     }
     private var declinedPush: DeclinedPushRecord?
     /// How long a pushed call waits for the INVITE (the PBX waits up to 30 s for the app).
@@ -27,7 +30,8 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
     /// Once registered, the INVITE follows within a second (the PBX polls every 0.5 s).
     /// Nothing after this long means the caller has hung up.
     private static let inviteWaitAfterRegister: TimeInterval = 8
-    /// How long a declined pushed call stays reachable so its INVITE can be rejected.
+    /// How long the app stays registered to reject a declined call's INVITE. Shorter than `pushCallWait`:
+    /// iOS allows about 30 s in the background and the app must still unregister in that time.
     private static let declinedInviteWait: TimeInterval = 20
 
     /// What the SIP engine should do with an INVITE.
@@ -53,7 +57,7 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
 
     /// A call is up, announced by a push, or declined with its INVITE still to be rejected.
     public var needsSipConnection: Bool {
-        currentCallUUID != nil || pushCallUUID != nil || (declinedPush.map { $0.until > Date() } ?? false)
+        currentCallUUID != nil || pushCallUUID != nil || (declinedPush.map { $0.connectedUntil > Date() } ?? false)
     }
 
     private override init() {
@@ -369,7 +373,8 @@ public final class CallKitManager: NSObject, CXProviderDelegate {
             declinedPush = DeclinedPushRecord(
                 callId: pushCallId,
                 normalizedCaller: pushCallCallerNumber ?? "",
-                until: Date().addingTimeInterval(Self.declinedInviteWait)
+                until: Date().addingTimeInterval(Self.pushCallWait),
+                connectedUntil: Date().addingTimeInterval(Self.declinedInviteWait)
             )
             clearPushCall()
             if currentCallUUID == action.callUUID {

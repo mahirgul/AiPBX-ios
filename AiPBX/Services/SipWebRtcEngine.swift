@@ -55,7 +55,12 @@ public final class SipWebRtcEngine: NSObject, ObservableObject {
 
     /// The PBX accepted a VoIP token and has push on, so it can wake the app for a call.
     /// Only then is it safe to drop the SIP registration in the background.
-    public var pushWakeAvailable = false
+    public var pushWakeAvailable = false {
+        didSet {
+            // The app may have gone to the background before the PBX confirmed the push token.
+            if pushWakeAvailable && !oldValue { goOfflineIfIdleInBackground() }
+        }
+    }
     /// True until the app first becomes active: a VoIP push can launch it straight into the background.
     private var isInBackground = true
     private var wentOffline = false
