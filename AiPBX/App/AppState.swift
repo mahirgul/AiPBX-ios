@@ -520,7 +520,7 @@ public final class AppState: ObservableObject, SipWebRtcEngineDelegate, ChatWebS
         if !isLoggedIn {
             // The radio may still be waking up: one failed request must not lose the call.
             // A rejected session is cleared from the Keychain, which ends the retries.
-            for _ in 0..<5 {
+            for _ in 0..<30 { // ends sooner with the pushed call (needsSipConnection)
                 if await restoreSessionIfNeeded() { return }
                 guard SessionStore.load() != nil, CallKitManager.shared.needsSipConnection else { break }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
